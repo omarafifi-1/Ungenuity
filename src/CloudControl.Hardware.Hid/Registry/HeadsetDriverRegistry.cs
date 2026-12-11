@@ -1,0 +1,123 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using CloudControl.Core.Capabilities;
+using CloudControl.Core.Interfaces;
+using CloudControl.Hardware.Hid.Drivers;
+using CloudControl.Hardware.Hid.Protocols;
+using HidSharp;
+
+namespace CloudControl.Hardware.Hid.Registry;
+
+/// <summary>
+/// Maps USB (VendorId, ProductId) pairs to headset driver descriptors and factories.
+/// </summary>
+public sealed class HeadsetDriverRegistry
+{
+    private readonly ConcurrentDictionary<(ushort VendorId, ushort ProductId), HeadsetDriverDescriptor> _descriptors = new();
+
+    public HeadsetDriverRegistry(bool registerDefaults = true)
+    {
+        if (registerDefaults)
+        {
+            Register(
+                Cloud3WiredPacketBuilder.VendorId,
+                Cloud3WiredPacketBuilder.ProductId,
+                Cloud3WiredDriver.DefaultDisplayName,
+                Cloud3WiredDriver.SupportedCapabilities,
+                static () => new Cloud3WiredDriver());
+        }
+    }
+
+    public static HeadsetDriverRegistry CreateDefault() => new(registerDefaults: true);
+
+    public IReadOnlyCollection<HeadsetDriverDescriptor> RegisteredDescriptors =>
+        _descriptors.Values.ToArray();
+
+    public void Register(HeadsetDriverDescriptor descriptor)
+    {
+        ArgumentNullException.ThrowIfNull(descriptor);
+        ArgumentException.ThrowIfNullOrWhiteSpace(descriptor.ModelName);
+        ArgumentNullException.ThrowIfNull(descriptor.Factory);
+
+        _descriptors[(descriptor.VendorId, descriptor.ProductId)] = descriptor;
+    }
+
+    public void Register(
+        ushort vendorId,
+        ushort productId,
+        string modelName,
+        HeadsetCapabilities capabilities,
+        Func<IHeadsetDriver> factory) =>
+        Register(new HeadsetDriverDescriptor(vendorId, productId, modelName, capabilities, factory));
+
+    public bool IsSupported(ushort vendorId, ushort productId) =>
+        _descriptors.ContainsKey((vendorId, productId));
+
+    public bool TryGetDescriptor(
+        ushort vendorId,
+        ushort productId,
+        [NotNullWhen(true)] out HeadsetDriverDescriptor? descriptor) =>
+        _descriptors.TryGetValue((vendorId, productId), out descriptor);
+
+    public bool TryCreateDriver(
+        ushort vendorId,
+        ushort productId,
+        [NotNullWhen(true)] out IHeadsetDriver? driver)
+    {
+        if (_descriptors.TryGetValue((vendorId, productId), out var descriptor))
+        {
+            driver = descriptor.Factory() ?? throw new InvalidOperationException(
+                $"Factory for {descriptor.ModelName} (VID 0x{vendorId:X4}, PID 0x{productId:X4}) returned null.");
+            return true;
+        }
+
+        driver = null;
+        return false;
+    }
+
+    public IHeadsetDriver CreateDriver(ushort vendorId, ushort productId)
+    {
+        if (TryCreateDriver(vendorId, productId, out var driver))
+        {
+            return driver;
+        }
+
+        throw new NotSupportedException(
+            $"No headset driver is registered for VID 0x{vendorId:X4}, PID 0x{productId:X4}.");
+    }
+
+    public IReadOnlyList<HeadsetDriverDescriptor> FindSupportedDescriptors(
+        IEnumerable<(ushort VendorId, ushort ProductId)> detectedDevices)
+    {
+        ArgumentNullException.ThrowIfNull(detectedDevices);
+
+        var seen = new HashSet<(ushort VendorId, ushort ProductId)>();
+        var matches = new List<HeadsetDriverDescriptor>();
+
+        foreach (var key in detectedDevices)
+        {
+            if (seen.Add(key) && _descriptors.TryGetValue(key, out var descriptor))
+            {
+                matches.Add(descriptor);
+            }
+        }
+
+        return matches;
+    }
+
+    public IReadOnlyList<HeadsetDriverDescriptor> DiscoverConnectedHeadsets()
+    {
+        var detected = new List<(ushort VendorId, ushort ProductId)>();
+
+        foreach (var device in DeviceList.Local.GetHidDevices())
+        {
+            if (device.VendorID is >= 0 and <= ushort.MaxValue &&
+                device.ProductID is >= 0 and <= ushort.MaxValue)
+            {
+                detected.Add(((ushort)device.VendorID, (ushort)device.ProductID));
+            }
+        }
+
+        return FindSupportedDescriptors(detected);
+    }
+}

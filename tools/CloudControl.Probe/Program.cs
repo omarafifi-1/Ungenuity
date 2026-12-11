@@ -1,3 +1,8 @@
+using System.Globalization;
+using CloudControl.Core.Interfaces;
+using CloudControl.Hardware.Hid.Drivers;
+using CloudControl.Hardware.Hid.Protocols;
+using CloudControl.Hardware.Hid.Registry;
 using HidSharp;
 using HidSharp.Reports;
 
@@ -19,7 +24,204 @@ internal static class Program
         string MaxFeat,
         string DevicePath);
 
-    private static void Main()
+    private abstract record ProbeCommand
+    {
+        public sealed record SetSidetone(bool Enabled) : ProbeCommand;
+        public sealed record SetSidetoneLevel(int Percent) : ProbeCommand;
+        public sealed record GetSidetoneStatus : ProbeCommand;
+    }
+
+    private static async Task<int> Main(string[] args)
+    {
+        if (args.Length == 0)
+        {
+            RunEnumeration();
+            return 0;
+        }
+
+        if (!TryParseCommands(args, out var commands, out bool showHelp, out string? parseError))
+        {
+            Console.Error.WriteLine($"Error: {parseError}");
+            Console.Error.WriteLine();
+            PrintUsage(Console.Error);
+            return 1;
+        }
+
+        if (showHelp)
+        {
+            PrintUsage(Console.Out);
+            return 0;
+        }
+
+        return await ExecuteCommandsAsync(commands).ConfigureAwait(false);
+    }
+
+    private static bool TryParseCommands(
+        string[] args,
+        out List<ProbeCommand> commands,
+        out bool showHelp,
+        out string? error)
+    {
+        commands = new List<ProbeCommand>();
+        showHelp = false;
+        error = null;
+
+        for (int i = 0; i < args.Length; i++)
+        {
+            string arg = args[i];
+            switch (arg)
+            {
+                case "--help":
+                case "-h":
+                    showHelp = true;
+                    return true;
+
+                case "--sidetone":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --sidetone. Expected 'on' or 'off'.";
+                        return false;
+                    }
+
+                    string toggleArg = args[++i];
+                    if (toggleArg.Equals("on", StringComparison.OrdinalIgnoreCase))
+                    {
+                        commands.Add(new ProbeCommand.SetSidetone(true));
+                    }
+                    else if (toggleArg.Equals("off", StringComparison.OrdinalIgnoreCase))
+                    {
+                        commands.Add(new ProbeCommand.SetSidetone(false));
+                    }
+                    else
+                    {
+                        error = $"Invalid value '{toggleArg}' for --sidetone. Expected 'on' or 'off'.";
+                        return false;
+                    }
+                    break;
+
+                case "--sidetone-level":
+                    if (i + 1 >= args.Length)
+                    {
+                        error = "Missing value for --sidetone-level. Expected an integer between 0 and 100.";
+                        return false;
+                    }
+
+                    string levelArg = args[++i];
+                    if (!int.TryParse(levelArg, NumberStyles.Integer, CultureInfo.InvariantCulture, out int level) ||
+                        level is < 0 or > 100)
+                    {
+                        error = $"Invalid sidetone level '{levelArg}'. Expected an integer between 0 and 100.";
+                        return false;
+                    }
+
+                    commands.Add(new ProbeCommand.SetSidetoneLevel(level));
+                    break;
+
+                case "--sidetone-status":
+                    commands.Add(new ProbeCommand.GetSidetoneStatus());
+                    break;
+
+                default:
+                    error = $"Unknown argument '{arg}'.";
+                    return false;
+            }
+        }
+
+        if (commands.Count == 0)
+        {
+            error = "No valid command specified.";
+            return false;
+        }
+
+        return true;
+    }
+
+    private static async Task<int> ExecuteCommandsAsync(IReadOnlyList<ProbeCommand> commands)
+    {
+        var registry = HeadsetDriverRegistry.CreateDefault();
+        var discovered = registry.DiscoverConnectedHeadsets();
+        var descriptor = discovered.FirstOrDefault();
+
+        IHeadsetDriver driver = descriptor is not null
+            ? descriptor.Factory()
+            : registry.CreateDriver(Cloud3WiredPacketBuilder.VendorId, Cloud3WiredPacketBuilder.ProductId);
+
+        try
+        {
+            await using (driver.ConfigureAwait(false))
+            {
+                await driver.ConnectAsync().ConfigureAwait(false);
+
+                if (driver is not ISidetoneControl sidetone)
+                {
+                    Console.Error.WriteLine($"Error: Driver '{driver.DisplayName}' does not support sidetone control.");
+                    return 1;
+                }
+
+                Console.WriteLine($"Connected: {driver.DisplayName} (Capabilities: {driver.Capabilities})");
+
+                foreach (var command in commands)
+                {
+                    switch (command)
+                    {
+                        case ProbeCommand.SetSidetone setToggle:
+                            await sidetone.SetSidetoneEnabledAsync(setToggle.Enabled).ConfigureAwait(false);
+                            Console.WriteLine($"Sidetone enabled: {(setToggle.Enabled ? "ON" : "OFF")}");
+                            break;
+
+                        case ProbeCommand.SetSidetoneLevel setLevel:
+                            await sidetone.SetSidetoneLevelAsync(setLevel.Percent).ConfigureAwait(false);
+                            byte rawSent = Cloud3WiredPacketBuilder.PercentToRawGain(setLevel.Percent);
+                            Console.WriteLine($"Sidetone level set: {setLevel.Percent}% (raw 0x{rawSent:X2})");
+                            break;
+
+                        case ProbeCommand.GetSidetoneStatus:
+                            bool enabled = await sidetone.GetSidetoneEnabledAsync().ConfigureAwait(false);
+                            if (driver is Cloud3WiredDriver wiredDriver)
+                            {
+                                byte rawGain = await wiredDriver.GetSidetoneLevelRawAsync().ConfigureAwait(false);
+                                int percent = Cloud3WiredPacketBuilder.RawGainToPercent(rawGain);
+                                bool inRange = Cloud3WiredPacketBuilder.IsRawGainInRange(rawGain);
+                                string rangeNote = inRange
+                                    ? "within 0xC4..0xFA"
+                                    : "OUTSIDE 0xC4..0xFA";
+
+                                Console.WriteLine(
+                                    $"Sidetone status: {(enabled ? "ON (0x01)" : "OFF (0x00)")}, " +
+                                    $"Level: {percent}% (raw 0x{rawGain:X2}, {rangeNote})");
+                            }
+                            else
+                            {
+                                int percent = await sidetone.GetSidetoneLevelAsync().ConfigureAwait(false);
+                                Console.WriteLine(
+                                    $"Sidetone status: {(enabled ? "ON" : "OFF")}, Level: {percent}%");
+                            }
+                            break;
+                    }
+                }
+            }
+
+            return 0;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
+        {
+            Console.Error.WriteLine($"Hardware command failed: {ex.Message}");
+            return 1;
+        }
+    }
+
+    private static void PrintUsage(TextWriter writer)
+    {
+        writer.WriteLine("CloudControl HID Probe");
+        writer.WriteLine("Usage:");
+        writer.WriteLine("  CloudControl.Probe                          Enumerate VID 0x03F0 HID interfaces");
+        writer.WriteLine("  CloudControl.Probe --sidetone on|off        Enable or disable sidetone");
+        writer.WriteLine("  CloudControl.Probe --sidetone-level <0-100> Set sidetone level percentage (0..100)");
+        writer.WriteLine("  CloudControl.Probe --sidetone-status        Read sidetone toggle state and raw/percent gain");
+        writer.WriteLine("  CloudControl.Probe --help                   Show this help message");
+    }
+
+    private static void RunEnumeration()
     {
         Console.WriteLine($"CloudControl HID Probe — VID 0x{HpHyperXVendorId:X4} (HP / HyperX)");
         Console.WriteLine(new string('=', 72));
@@ -127,7 +329,7 @@ internal static class Program
     {
         try
         {
-            return getter().ToString();
+            return getter().ToString(CultureInfo.InvariantCulture);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {

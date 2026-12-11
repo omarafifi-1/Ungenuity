@@ -6,6 +6,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\..\src\CloudControl.Core\CloudControl.Core.csproj" />
+    <ProjectReference Include="..\..\src\CloudControl.Hardware.Hid\CloudControl.Hardware.Hid.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="HidSharp" Version="2.6.4" />
   </ItemGroup>
 
