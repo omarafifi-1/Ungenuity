@@ -1,0 +1,8 @@
+<Window x:Class="CloudControl.App.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="CloudControl"
+        Width="960"
+        Height="600">
+    <Grid />
+</Window>
