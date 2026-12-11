@@ -1,0 +1,46 @@
+using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
+
+namespace Ungenuity.App.Services;
+
+public sealed record DspApplyResult(bool Succeeded, string? ErrorMessage = null);
+
+public sealed record HardwareApplyResult(bool Succeeded, string? ErrorMessage = null);
+
+public sealed record ProfileApplyResult(
+    bool DspSucceeded,
+    string? DspError,
+    SpatialSwitchResult? SpatialResult,
+    bool HardwareSucceeded,
+    string? HardwareError);
+
+public interface IProfileApplierService
+{
+    Task<ProfileApplyResult> ApplyProfileAsync(
+        UserProfile profile,
+        IHeadsetDriver? driver,
+        bool eqBypassed = false,
+        CancellationToken cancellationToken = default);
+
+    Task<DspApplyResult> ApplyPlaybackDspAsync(
+        EqProfile eqProfile,
+        SpatialMode spatialMode,
+        string? heSuViWavPath,
+        bool eqBypassed,
+        CancellationToken cancellationToken = default);
+
+    Task<DspApplyResult> ApplyMicDspAsync(
+        MicDspSettings micSettings,
+        CancellationToken cancellationToken = default);
+
+    Task<SpatialSwitchResult> ApplySpatialModeAsync(
+        SpatialMode mode,
+        CancellationToken cancellationToken = default);
+
+    Task<HardwareApplyResult> ApplyHardwareStateAsync(
+        IHeadsetDriver? driver,
+        bool? sidetoneEnabled,
+        int? sidetoneUiPercent,
+        int? autoPowerOffMinutes = null,
+        CancellationToken cancellationToken = default);
+}

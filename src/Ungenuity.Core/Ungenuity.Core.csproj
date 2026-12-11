@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>Ungenuity.Core</RootNamespace>
+    <AssemblyName>Ungenuity.Core</AssemblyName>
+  </PropertyGroup>
+
+</Project>
