@@ -3,9 +3,10 @@ namespace CloudControl.Core.Models;
 public sealed record UserProfile(
     string Id,
     string Name,
-    EqProfile Eq,
-    MicDspSettings MicDsp,
+    EqProfile EqProfile,
+    MicDspSettings MicDspSettings,
     SpatialMode SpatialMode,
+    string? HeSuViWavPath = null,
     bool? SidetoneEnabled = null,
-    int? SidetoneLevel = null,
+    int? SidetoneLevelPercent = null,
     int? AutoPowerOffMinutes = null);

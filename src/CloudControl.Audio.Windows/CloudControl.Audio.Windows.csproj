@@ -12,4 +12,8 @@
     <PackageReference Include="NAudio" Version="2.2.1" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="CloudControl.Tests" />
+  </ItemGroup>
+
 </Project>

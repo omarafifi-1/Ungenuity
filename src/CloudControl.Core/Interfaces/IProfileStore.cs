@@ -8,4 +8,6 @@ public interface IProfileStore
     Task<UserProfile?> LoadAsync(string profileId, CancellationToken cancellationToken = default);
     Task SaveAsync(UserProfile profile, CancellationToken cancellationToken = default);
     Task DeleteAsync(string profileId, CancellationToken cancellationToken = default);
+    Task<string?> GetActiveProfileIdAsync(CancellationToken cancellationToken = default);
+    Task SetActiveProfileIdAsync(string? profileId, CancellationToken cancellationToken = default);
 }
