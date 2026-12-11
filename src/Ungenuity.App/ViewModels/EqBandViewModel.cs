@@ -13,12 +13,17 @@ public sealed partial class EqBandViewModel : ObservableObject
         FrequencyLabel = frequencyHz >= 1000.0
             ? string.Create(CultureInfo.InvariantCulture, $"{frequencyHz / 1000.0:0.#} kHz")
             : string.Create(CultureInfo.InvariantCulture, $"{frequencyHz:0} Hz");
+        ShortFrequencyLabel = frequencyHz >= 1000.0
+            ? string.Create(CultureInfo.InvariantCulture, $"{frequencyHz / 1000.0:0.#}k")
+            : string.Create(CultureInfo.InvariantCulture, $"{frequencyHz:0}");
         GainDb = Math.Clamp(initialGainDb, -12.0, 12.0);
     }
 
     public double FrequencyHz { get; }
 
     public string FrequencyLabel { get; }
+
+    public string ShortFrequencyLabel { get; }
 
     [ObservableProperty]
     public partial double GainDb { get; set; }

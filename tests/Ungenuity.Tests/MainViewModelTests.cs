@@ -207,6 +207,104 @@ public sealed class MainViewModelTests
         Assert.True(windowIcon.IsFrozen);
         Assert.Equal(32.0, windowIcon.Width, 0.5);
         Assert.Equal(32.0, windowIcon.Height, 0.5);
+
+        var frame = Assert.IsAssignableFrom<System.Windows.Media.Imaging.BitmapFrame>(windowIcon);
+        Assert.NotNull(frame.Decoder);
+        Assert.Equal(5, frame.Decoder.Frames.Count);
+    }
+
+    [Fact]
+    public async Task SetSidetonePresetCommand_UpdatesPercentDbAndHardwareLevel()
+    {
+        using var harness = new TestHarness(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel);
+
+        await harness.MainViewModel.InitializeAsync();
+        harness.Driver.SidetoneLevelWrites.Clear();
+
+        foreach (int expectedPercent in new[] { 25, 50, 75, 100 })
+        {
+            harness.MainViewModel.DeviceDiagnostics.SetSidetonePresetCommand.Execute(expectedPercent.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            Assert.Equal(expectedPercent, harness.MainViewModel.DeviceDiagnostics.SidetoneUiPercent);
+            Assert.Equal(
+                SidetoneCurveMapper.FormatDbFromUiPercent(expectedPercent),
+                harness.MainViewModel.DeviceDiagnostics.SidetoneDbDisplay);
+
+            await WaitUntilAsync(() =>
+                harness.Driver.SidetoneLevelWrites.Count > 0 &&
+                harness.Driver.SidetoneLevelWrites.Last() == SidetoneCurveMapper.UiPercentToDriverPercent(expectedPercent));
+        }
+    }
+
+    [Fact]
+    public async Task ToggleRenameProfileCommand_TogglesEditModeAndResetsOnSave()
+    {
+        using var harness = new TestHarness(HeadsetCapabilities.SidetoneToggle);
+
+        await harness.MainViewModel.InitializeAsync();
+        Assert.False(harness.MainViewModel.IsRenamingProfile);
+
+        harness.MainViewModel.ToggleRenameProfileCommand.Execute(null);
+        Assert.True(harness.MainViewModel.IsRenamingProfile);
+        Assert.Equal(harness.MainViewModel.SelectedProfile?.Name, harness.MainViewModel.EditableProfileName);
+
+        harness.MainViewModel.EditableProfileName = "Temporary Edit";
+        Assert.True(harness.MainViewModel.HasUnsavedChanges);
+        harness.MainViewModel.CancelRenameProfileCommand.Execute(null);
+        Assert.False(harness.MainViewModel.IsRenamingProfile);
+        Assert.False(harness.MainViewModel.HasUnsavedChanges);
+        Assert.Equal(harness.MainViewModel.SelectedProfile?.Name, harness.MainViewModel.EditableProfileName);
+
+        harness.MainViewModel.ToggleRenameProfileCommand.Execute(null);
+        harness.MainViewModel.EditableProfileName = "Studio Reference";
+        await harness.MainViewModel.SaveProfileCommand.ExecuteAsync(null);
+
+        Assert.False(harness.MainViewModel.IsRenamingProfile);
+        Assert.Equal("Studio Reference", harness.MainViewModel.SelectedProfile?.Name);
+    }
+
+    [Fact]
+    public async Task HasUnsavedChanges_TracksProfileEditsAndClearsOnSaveAndReset()
+    {
+        using var harness = new TestHarness(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel);
+
+        await harness.MainViewModel.InitializeAsync();
+        Assert.False(harness.MainViewModel.HasUnsavedChanges);
+
+        harness.MainViewModel.AudioEq.Bands[0].GainDb = 3.5;
+        Assert.True(harness.MainViewModel.HasUnsavedChanges);
+
+        await harness.MainViewModel.SaveProfileCommand.ExecuteAsync(null);
+        Assert.False(harness.MainViewModel.HasUnsavedChanges);
+
+        harness.MainViewModel.Microphone.RnNoiseEnabled = true;
+        harness.MainViewModel.DeviceDiagnostics.SidetoneUiPercent = 80;
+        Assert.True(harness.MainViewModel.HasUnsavedChanges);
+
+        await harness.MainViewModel.ResetProfileCommand.ExecuteAsync(null);
+        Assert.False(harness.MainViewModel.HasUnsavedChanges);
+    }
+
+    [Fact]
+    public void EqBandViewModel_ShortFrequencyLabel_FormatsAllTenBandsInvariantly()
+    {
+        System.Globalization.CultureInfo originalCulture = System.Globalization.CultureInfo.CurrentCulture;
+        try
+        {
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo("fr-FR");
+
+            string[] expected = ["32", "64", "125", "250", "500", "1k", "2k", "4k", "8k", "16k"];
+            string[] actual = EqProfile.DefaultBandFrequenciesHz
+                .Select(f => new EqBandViewModel(f).ShortFrequencyLabel)
+                .ToArray();
+
+            Assert.Equal(expected, actual);
+        }
+        finally
+        {
+            System.Globalization.CultureInfo.CurrentCulture = originalCulture;
+        }
     }
 
     [Fact]

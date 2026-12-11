@@ -30,4 +30,24 @@ public sealed class WpfFileDialogService : IFileDialogService
 
         return dialog.ShowDialog() == true ? dialog.FileName : null;
     }
+
+    public string? PickExecutableFile(string executableFileName, string? initialDirectory = null)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(executableFileName);
+
+        var dialog = new OpenFileDialog
+        {
+            Title = $"Locate {executableFileName}",
+            Filter = $"{executableFileName}|{executableFileName}|Executable Files (*.exe)|*.exe|All Files (*.*)|*.*",
+            CheckFileExists = true,
+            Multiselect = false,
+        };
+
+        if (!string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory))
+        {
+            dialog.InitialDirectory = initialDirectory;
+        }
+
+        return dialog.ShowDialog() == true ? dialog.FileName : null;
+    }
 }

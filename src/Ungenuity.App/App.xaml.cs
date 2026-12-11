@@ -4,6 +4,7 @@ using System.Windows;
 using System.Windows.Threading;
 using Ungenuity.App.Services;
 using Ungenuity.App.ViewModels;
+using Ungenuity.App.Views.Pages;
 using Ungenuity.Audio.Windows.Diagnostics;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Endpoints;
@@ -162,8 +163,18 @@ public partial class App : Application
         services.AddSingleton<AudioEqViewModel>();
         services.AddSingleton<SpatialAudioViewModel>();
         services.AddSingleton<MicrophoneViewModel>();
-        services.AddSingleton<DeviceDiagnosticsViewModel>();
+        services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
+            sp.GetRequiredService<IAudioPrerequisitesChecker>(),
+            sp.GetRequiredService<IDspConfigWriter>(),
+            sp.GetRequiredService<IWindowsStartupService>(),
+            sp.GetRequiredService<IProfileApplierService>(),
+            sp.GetRequiredService<IDispatcherService>(),
+            fileDialogService: sp.GetRequiredService<IFileDialogService>()));
         services.AddSingleton<MainViewModel>();
+        services.AddSingleton<SoundEqPage>();
+        services.AddSingleton<MicrophonePage>();
+        services.AddSingleton<HeadsetSidetonePage>();
+        services.AddSingleton<SettingsSetupPage>();
         services.AddSingleton<MainWindow>();
 
         return services.BuildServiceProvider();
@@ -205,23 +216,12 @@ public partial class App : Application
         {
             ApplicationThemeManager.Apply(
                 ApplicationTheme.Dark,
-                WindowBackdropType.Mica,
-                updateAccent: true);
+                WindowBackdropType.None,
+                updateAccent: false);
         }
         catch (Exception ex)
         {
-            StartupLogger.LogException("ApplyDarkTheme(Mica)", ex);
-            try
-            {
-                ApplicationThemeManager.Apply(
-                    ApplicationTheme.Dark,
-                    WindowBackdropType.None,
-                    updateAccent: true);
-            }
-            catch (Exception fallbackEx)
-            {
-                StartupLogger.LogException("ApplyDarkTheme(Fallback)", fallbackEx);
-            }
+            StartupLogger.LogException("ApplyDarkTheme", ex);
         }
     }
 
@@ -259,7 +259,7 @@ public partial class App : Application
             StartupLogger.LogException("PostShowInitializationTimeout", ex);
             SurfaceStartupBanner(
                 "Initialization Timed Out",
-                "Background headset or audio initialization took longer than expected. You can reconnect from Device & Diagnostics.");
+                "Background headset or audio initialization took longer than expected. You can reconnect from Headset & Sidetone.");
         }
         catch (Exception ex)
         {

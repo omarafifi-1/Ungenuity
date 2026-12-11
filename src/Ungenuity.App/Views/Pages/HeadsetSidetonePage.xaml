@@ -1,0 +1,209 @@
+<UserControl x:Class="Ungenuity.App.Views.Pages.HeadsetSidetonePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Ungenuity.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+             Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+             TextElement.Foreground="{StaticResource UngenuityTextPrimaryBrush}">
+    <StackPanel>
+
+        <!-- Capability-Gated Sidetone Control Card -->
+        <Border Style="{StaticResource UngenuityCardStyle}"
+                Visibility="{Binding DeviceDiagnostics.SupportsAnySidetone, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <Grid Margin="0,0,0,16">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0"
+                            Width="40"
+                            Height="40"
+                            CornerRadius="8"
+                            Background="{StaticResource UngenuityAccentSubtleBrush}"
+                            BorderBrush="{StaticResource UngenuityAccentBorderBrush}"
+                            BorderThickness="1"
+                            Margin="0,0,12,0"
+                            VerticalAlignment="Center">
+                        <ui:SymbolIcon Symbol="Headset20"
+                                       Foreground="{StaticResource UngenuityAccentBrush}" />
+                    </Border>
+
+                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <TextBlock Text="Hardware Sidetone"
+                                   Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock Text="Direct USB HID microphone monitoring with perceptual loudness mapping."
+                                   Style="{StaticResource CardSubtitleTextStyle}" />
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                        <ui:Button Content="Reconnect"
+                                   Icon="{ui:SymbolIcon ArrowClockwise16}"
+                                   Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}"
+                                   Margin="0,0,12,0" />
+                        <ui:ToggleSwitch IsEnabled="{Binding DeviceDiagnostics.IsConnected}"
+                                         IsChecked="{Binding DeviceDiagnostics.SidetoneEnabled, Mode=TwoWay}"
+                                         Visibility="{Binding DeviceDiagnostics.SupportsSidetoneToggle, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </StackPanel>
+                </Grid>
+
+                <!-- Disconnected Notice -->
+                <Border Background="{StaticResource UngenuityWarningSubtleBrush}"
+                        BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                        BorderThickness="1"
+                        CornerRadius="8"
+                        Padding="12,8"
+                        Margin="0,0,0,16"
+                        Visibility="{Binding DeviceDiagnostics.IsConnected, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                    <StackPanel Orientation="Horizontal">
+                        <ui:SymbolIcon Symbol="Warning20"
+                                       Foreground="{StaticResource UngenuityWarningBrush}"
+                                       Margin="0,0,8,0"
+                                       VerticalAlignment="Center" />
+                        <TextBlock Text="Headset USB HID interface is disconnected. Connect your headset and click Reconnect to adjust hardware sidetone."
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <!-- Perceptual Sidetone Level & Quick Chips -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}"
+                        Padding="16"
+                        Visibility="{Binding DeviceDiagnostics.SupportsSidetoneLevel, Converter={StaticResource BoolToVisibilityConverter}}"
+                        IsEnabled="{Binding DeviceDiagnostics.IsConnected}">
+                    <StackPanel>
+                        <Grid Margin="0,0,0,12">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*" />
+                                <ColumnDefinition Width="Auto" />
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                <TextBlock Text="Monitoring Level"
+                                           FontSize="13"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                                <TextBlock Text="Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+                                           Style="{StaticResource MutedCaptionTextStyle}"
+                                           Margin="0,2,0,0" />
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                                           FontSize="20"
+                                           Text="{Binding DeviceDiagnostics.SidetoneUiPercent, StringFormat={}{0}%}"
+                                           VerticalAlignment="Center"
+                                           Margin="0,0,10,0" />
+                                <Border Style="{StaticResource UngenuityBadgePillStyle}"
+                                        Padding="10,4"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                                               FontSize="12"
+                                               Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                               Text="{Binding DeviceDiagnostics.SidetoneDbDisplay, StringFormat={}≈ {0}}" />
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+
+                        <Slider Minimum="0"
+                                Maximum="100"
+                                SmallChange="1"
+                                LargeChange="5"
+                                Value="{Binding DeviceDiagnostics.SidetoneUiPercent, Mode=TwoWay}" />
+
+                        <!-- Quick-Select Percentage Chips -->
+                        <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                            <TextBlock Text="Quick Presets"
+                                       FontSize="12"
+                                       Foreground="{StaticResource UngenuityTextMutedBrush}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,12,0" />
+                            <Button Content="25%"
+                                    Style="{StaticResource SidetonePresetChipStyle}"
+                                    Command="{Binding DeviceDiagnostics.SetSidetonePresetCommand}"
+                                    CommandParameter="25" />
+                            <Button Content="50%"
+                                    Style="{StaticResource SidetonePresetChipStyle}"
+                                    Command="{Binding DeviceDiagnostics.SetSidetonePresetCommand}"
+                                    CommandParameter="50" />
+                            <Button Content="75%"
+                                    Style="{StaticResource SidetonePresetChipStyle}"
+                                    Command="{Binding DeviceDiagnostics.SetSidetonePresetCommand}"
+                                    CommandParameter="75" />
+                            <Button Content="100%"
+                                    Style="{StaticResource SidetonePresetChipStyle}"
+                                    Margin="0"
+                                    Command="{Binding DeviceDiagnostics.SetSidetonePresetCommand}"
+                                    CommandParameter="100" />
+                        </StackPanel>
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Capability-Gated Battery Card (collapsed unless supported) -->
+        <Border Style="{StaticResource UngenuityCardStyle}"
+                Visibility="{Binding DeviceDiagnostics.SupportsBatteryStatus, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Wireless Battery Status"
+                               Style="{StaticResource CardTitleTextStyle}" />
+                    <TextBlock Text="Reported directly by the connected wireless headset."
+                               Style="{StaticResource CardSubtitleTextStyle}" />
+                </StackPanel>
+                <Border Grid.Column="1" Style="{StaticResource UngenuityBadgePillStyle}" VerticalAlignment="Center">
+                    <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                               FontSize="15"
+                               Text="{Binding DeviceDiagnostics.BatteryPercent, StringFormat={}{0}%}" />
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Capability-Gated Auto Power-Off Card (collapsed unless supported) -->
+        <Border Style="{StaticResource UngenuityCardStyle}"
+                Visibility="{Binding DeviceDiagnostics.SupportsAutoPowerOff, Converter={StaticResource BoolToVisibilityConverter}}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="200" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                    <TextBlock Text="Auto Power-Off Timer"
+                               Style="{StaticResource CardTitleTextStyle}" />
+                    <TextBlock Text="Automatically powers down wireless headset after inactivity (minutes)."
+                               Style="{StaticResource CardSubtitleTextStyle}" />
+                </StackPanel>
+                <Slider Grid.Column="1"
+                        Minimum="0"
+                        Maximum="60"
+                        TickFrequency="5"
+                        Value="{Binding DeviceDiagnostics.AutoPowerOffMinutes, Mode=TwoWay}" />
+            </Grid>
+        </Border>
+
+        <!-- Capability-Gated Hardware EQ Card (collapsed unless supported) -->
+        <Border Style="{StaticResource UngenuityCardStyle}"
+                Margin="0"
+                Visibility="{Binding DeviceDiagnostics.SupportsHardwareEq, Converter={StaticResource BoolToVisibilityConverter}}">
+            <StackPanel>
+                <TextBlock Text="On-Device Hardware EQ"
+                           Style="{StaticResource CardTitleTextStyle}" />
+                <TextBlock Text="Hardware EQ profiles are synchronized directly with headset flash memory."
+                           Style="{StaticResource CardSubtitleTextStyle}" />
+            </StackPanel>
+        </Border>
+
+    </StackPanel>
+</UserControl>

@@ -1,0 +1,345 @@
+<UserControl x:Class="Ungenuity.App.Views.Pages.MicrophonePage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Ungenuity.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+             Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+             TextElement.Foreground="{StaticResource UngenuityTextPrimaryBrush}">
+    <StackPanel>
+
+        <!-- Card 1: Mic Input & Live Monitor -->
+        <Border Style="{StaticResource UngenuityCardStyle}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+
+                <Grid Grid.Row="0" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Mic Input &amp; Live Monitor"
+                                   Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock Text="{Binding Microphone.CaptureEndpointName}"
+                                   ToolTip="{Binding Microphone.CaptureEndpointName}"
+                                   TextTrimming="CharacterEllipsis"
+                                   Style="{StaticResource CardSubtitleTextStyle}" />
+                    </StackPanel>
+
+                    <Border Grid.Column="1"
+                            Style="{StaticResource UngenuityBadgePillStyle}"
+                            VerticalAlignment="Center"
+                            MinWidth="54">
+                        <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                                   FontSize="13"
+                                   HorizontalAlignment="Center"
+                                   Text="{Binding Microphone.MicVolumePercent, StringFormat={}{0:0}%}" />
+                    </Border>
+                </Grid>
+
+                <Grid Grid.Row="1" Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto" />
+                        <ColumnDefinition Width="*" />
+                    </Grid.ColumnDefinitions>
+
+                    <ui:Button Grid.Column="0"
+                               Margin="0,0,12,0"
+                               Padding="10,6"
+                               Command="{Binding Microphone.ToggleMicMuteCommand}"
+                               IsEnabled="{Binding Microphone.HasCaptureEndpoint}"
+                               ToolTip="Mute / Unmute Microphone">
+                        <StackPanel Orientation="Horizontal">
+                            <ui:SymbolIcon Symbol="Mic20"
+                                           Margin="0,0,6,0"
+                                           Visibility="{Binding Microphone.IsMicMuted, Converter={StaticResource InvertedBoolToVisibilityConverter}}" />
+                            <ui:SymbolIcon Symbol="MicOff20"
+                                           Margin="0,0,6,0"
+                                           Foreground="{StaticResource UngenuityDangerBrush}"
+                                           Visibility="{Binding Microphone.IsMicMuted, Converter={StaticResource BoolToVisibilityConverter}}" />
+                            <TextBlock Text="Input"
+                                       Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                       VerticalAlignment="Center"
+                                       Visibility="{Binding Microphone.IsMicMuted, Converter={StaticResource InvertedBoolToVisibilityConverter}}" />
+                            <TextBlock Text="Muted"
+                                       VerticalAlignment="Center"
+                                       Foreground="{StaticResource UngenuityDangerBrush}"
+                                       Visibility="{Binding Microphone.IsMicMuted, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        </StackPanel>
+                    </ui:Button>
+
+                    <Slider Grid.Column="1"
+                            Minimum="0"
+                            Maximum="100"
+                            TickFrequency="5"
+                            IsEnabled="{Binding Microphone.HasCaptureEndpoint}"
+                            Value="{Binding Microphone.MicVolumePercent, Mode=TwoWay}" />
+                </Grid>
+
+                <!-- Recessed Live Input Level Meter -->
+                <Border Grid.Row="2"
+                        Style="{StaticResource UngenuitySubPanelStyle}"
+                        Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="120" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="52" />
+                        </Grid.ColumnDefinitions>
+
+                        <TextBlock Grid.Column="0"
+                                   Text="Live Input Level"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   VerticalAlignment="Center" />
+
+                        <ProgressBar Grid.Column="1"
+                                     Style="{StaticResource StudioLevelMeterProgressBarStyle}"
+                                     VerticalAlignment="Center"
+                                     Value="{Binding Microphone.MicPeakLevel, Mode=OneWay}" />
+
+                        <TextBlock Grid.Column="2"
+                                   Style="{StaticResource TabularReadoutTextStyle}"
+                                   FontSize="12"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   Text="{Binding Microphone.MicPeakLevel, StringFormat={}{0:0}%}"
+                                   TextAlignment="Right"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Card 2 & 3: Voice Cleanup & Filter Cards (2-Column Balanced Grid) -->
+        <Grid Margin="0,0,0,16">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="16" />
+                <ColumnDefinition Width="*" />
+            </Grid.ColumnDefinitions>
+
+            <!-- Left Card: RNNoise AI Noise Suppression -->
+            <Border Grid.Column="0"
+                    Style="{StaticResource UngenuityCardStyle}"
+                    Margin="0">
+                <StackPanel>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Width="36"
+                                Height="36"
+                                CornerRadius="8"
+                                Background="{StaticResource UngenuityAccentSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuityAccentBorderBrush}"
+                                BorderThickness="1"
+                                Margin="0,0,12,0"
+                                VerticalAlignment="Top">
+                            <ui:SymbolIcon Symbol="Sparkle20"
+                                           Foreground="{StaticResource UngenuityAccentBrush}" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                            <TextBlock Text="RNNoise AI Suppression"
+                                       Style="{StaticResource CardTitleTextStyle}" />
+                            <TextBlock Text="Real-time neural voice isolation in Equalizer APO before EQ and gain. Requires 48 kHz mic format."
+                                       Style="{StaticResource CardSubtitleTextStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ui:ToggleSwitch Grid.Column="2"
+                                         VerticalAlignment="Top"
+                                         IsChecked="{Binding Microphone.RnNoiseEnabled, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Expander Header="Advanced VST ChunkData"
+                              Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                              Margin="0,14,0,0"
+                              IsExpanded="False">
+                        <StackPanel Margin="0,8,0,0">
+                            <TextBlock Text="Optional Equalizer APO-exported ChunkData string. Leave blank unless supplying a custom VST preset."
+                                       FontSize="11"
+                                       TextWrapping="Wrap"
+                                       Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                       Margin="0,0,0,8" />
+                            <ui:TextBox PlaceholderText="Omitted when blank"
+                                        Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                        Text="{Binding Microphone.RnnoiseChunkData, UpdateSourceTrigger=PropertyChanged}" />
+                        </StackPanel>
+                    </Expander>
+                </StackPanel>
+            </Border>
+
+            <!-- Right Card: High-Pass Rumble Filter -->
+            <Border Grid.Column="2"
+                    Style="{StaticResource UngenuityCardStyle}"
+                    Margin="0">
+                <StackPanel>
+                    <Grid Margin="0,0,0,16">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Width="36"
+                                Height="36"
+                                CornerRadius="8"
+                                Background="{StaticResource UngenuityElevatedBrush}"
+                                BorderBrush="{StaticResource UngenuityCardBorderBrush}"
+                                BorderThickness="1"
+                                Margin="0,0,12,0"
+                                VerticalAlignment="Top">
+                            <ui:SymbolIcon Symbol="SoundWaveCircle20"
+                                           Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                        </Border>
+
+                        <StackPanel Grid.Column="1" Margin="0,0,12,0">
+                            <TextBlock Text="High-Pass Rumble Filter"
+                                       Style="{StaticResource CardTitleTextStyle}" />
+                            <TextBlock Text="Cuts low-frequency desk thumps, plosives, and PC fan hum (60–160 Hz)."
+                                       Style="{StaticResource CardSubtitleTextStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+
+                        <ui:ToggleSwitch Grid.Column="2"
+                                         VerticalAlignment="Top"
+                                         IsChecked="{Binding Microphone.HighPassEnabled, Mode=TwoWay}" />
+                    </Grid>
+
+                    <Border Style="{StaticResource UngenuitySubPanelStyle}"
+                            IsEnabled="{Binding Microphone.HighPassEnabled}">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,8">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="Auto" />
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0"
+                                           Text="Cutoff Frequency"
+                                           FontSize="12"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                           VerticalAlignment="Center" />
+                                <Border Grid.Column="1"
+                                        Style="{StaticResource UngenuityBadgePillStyle}"
+                                        Padding="8,3">
+                                    <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                                               FontSize="12"
+                                               Text="{Binding Microphone.HighPassHzDisplay}" />
+                                </Border>
+                            </Grid>
+
+                            <Slider Minimum="60"
+                                    Maximum="160"
+                                    TickFrequency="10"
+                                    IsSnapToTickEnabled="False"
+                                    Value="{Binding Microphone.HighPassHz, Mode=TwoWay}" />
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </Border>
+        </Grid>
+
+        <!-- Card 4: Voice Tone EQ & Gain -->
+        <Border Style="{StaticResource UngenuityCardStyle}" Margin="0">
+            <StackPanel>
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Voice Tone EQ &amp; Gain"
+                                   Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock Text="Shape vocal warmth, midrange presence, and crispness with clean final output gain."
+                                   Style="{StaticResource CardSubtitleTextStyle}" />
+                    </StackPanel>
+
+                    <ui:Button Grid.Column="1"
+                               Content="Reset Mic DSP"
+                               Icon="{ui:SymbolIcon ArrowUndo16}"
+                               Command="{Binding Microphone.ResetMicDspCommand}" />
+                </Grid>
+
+                <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="72" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Low (120 Hz)" Foreground="{StaticResource UngenuityTextPrimaryBrush}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="-12" Maximum="12" SmallChange="0.5"
+                            Value="{Binding Microphone.LowGainDb, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource TabularReadoutTextStyle}"
+                               Text="{Binding Microphone.LowGainDisplay}"
+                               TextAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+
+                <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="72" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="Mid (1 kHz)" Foreground="{StaticResource UngenuityTextPrimaryBrush}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="-12" Maximum="12" SmallChange="0.5"
+                            Value="{Binding Microphone.MidGainDb, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource TabularReadoutTextStyle}"
+                               Text="{Binding Microphone.MidGainDisplay}"
+                               TextAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+
+                <Grid Margin="0,4">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="140" />
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="72" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="High (6 kHz)" Foreground="{StaticResource UngenuityTextPrimaryBrush}" VerticalAlignment="Center" />
+                    <Slider Grid.Column="1" Minimum="-12" Maximum="12" SmallChange="0.5"
+                            Value="{Binding Microphone.HighGainDb, Mode=TwoWay}" />
+                    <TextBlock Grid.Column="2" Style="{StaticResource TabularReadoutTextStyle}"
+                               Text="{Binding Microphone.HighGainDisplay}"
+                               TextAlignment="Right" VerticalAlignment="Center" />
+                </Grid>
+
+                <Border BorderBrush="{StaticResource UngenuityCardBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Margin="0,10,0,0"
+                        Padding="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="140" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="72" />
+                        </Grid.ColumnDefinitions>
+                        <TextBlock Grid.Column="0" Text="Mic Preamp (dB)" Foreground="{StaticResource UngenuityTextPrimaryBrush}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                        <Slider Grid.Column="1" Minimum="-12" Maximum="12" SmallChange="0.5"
+                                Value="{Binding Microphone.GainDb, Mode=TwoWay}" />
+                        <TextBlock Grid.Column="2" Style="{StaticResource TabularReadoutTextStyle}"
+                                   Text="{Binding Microphone.GainDbDisplay}"
+                                   TextAlignment="Right" VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+
+    </StackPanel>
+</UserControl>

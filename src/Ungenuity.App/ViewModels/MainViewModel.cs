@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.ComponentModel;
 using System.IO;
 using Ungenuity.App.Services;
 using Ungenuity.Audio.Windows.Profiles;
@@ -21,7 +22,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IDispatcherService _dispatcher;
     private readonly Func<IReadOnlyList<UserProfile>> _defaultProfilesFactory;
 
+    private static readonly HashSet<string> ProfileTrackedProperties = new(StringComparer.Ordinal)
+    {
+        nameof(AudioEqViewModel.ManualPreampDb),
+        nameof(SpatialAudioViewModel.SelectedMode),
+        nameof(SpatialAudioViewModel.HeSuViWavPath),
+        nameof(MicrophoneViewModel.RnNoiseEnabled),
+        nameof(MicrophoneViewModel.RnnoiseChunkData),
+        nameof(MicrophoneViewModel.HighPassEnabled),
+        nameof(MicrophoneViewModel.HighPassHz),
+        nameof(MicrophoneViewModel.LowGainDb),
+        nameof(MicrophoneViewModel.MidGainDb),
+        nameof(MicrophoneViewModel.HighGainDb),
+        nameof(MicrophoneViewModel.GainDb),
+        nameof(DeviceDiagnosticsViewModel.SidetoneEnabled),
+        nameof(DeviceDiagnosticsViewModel.SidetoneUiPercent),
+        nameof(DeviceDiagnosticsViewModel.AutoPowerOffMinutes),
+    };
+
     private bool _suppressProfileSwitch;
+    private bool _suppressDirtyTracking;
     private bool _initialized;
     private bool _disposed;
 
@@ -72,6 +92,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     public partial string EditableProfileName { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsRenamingProfile { get; set; }
+
+    [ObservableProperty]
+    public partial bool HasUnsavedChanges { get; set; }
 
     [ObservableProperty]
     public partial int SelectedTabIndex { get; set; }
@@ -149,6 +175,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 SelectedProfile = initialProfile;
                 EditableProfileName = initialProfile?.Name ?? string.Empty;
+                IsRenamingProfile = false;
 
                 if (initialProfile is not null)
                 {
@@ -158,6 +185,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RebuildTrayProfileItems();
                 UpdateDriverPresentation();
                 DeviceDiagnostics.RefreshDiagnostics();
+                HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
             }
             finally
@@ -220,8 +248,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Profiles.Add(created);
                 SelectedProfile = created;
                 EditableProfileName = created.Name;
+                IsRenamingProfile = false;
                 LoadProfileIntoViewModels(created);
                 RebuildTrayProfileItems();
+                HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
             }
             finally
@@ -267,8 +297,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Profiles.Add(duplicated);
                 SelectedProfile = duplicated;
                 EditableProfileName = duplicated.Name;
+                IsRenamingProfile = false;
                 LoadProfileIntoViewModels(duplicated);
                 RebuildTrayProfileItems();
+                HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
             }
             finally
@@ -309,6 +341,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 SelectedProfile = updated;
                 EditableProfileName = updated.Name;
+                IsRenamingProfile = false;
+                HasUnsavedChanges = false;
                 RebuildTrayProfileItems();
                 ShowStatusBanner("Profile Saved", $"Saved settings to '{updated.Name}'.", isError: false);
             }
@@ -345,12 +379,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 fallback = Profiles.FirstOrDefault();
                 SelectedProfile = fallback;
                 EditableProfileName = fallback?.Name ?? string.Empty;
+                IsRenamingProfile = false;
                 if (fallback is not null)
                 {
                     LoadProfileIntoViewModels(fallback);
                 }
 
                 RebuildTrayProfileItems();
+                HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
             }
             finally
@@ -404,9 +440,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 SelectedProfile = resetProfile;
                 EditableProfileName = resetProfile.Name;
+                IsRenamingProfile = false;
                 AudioEq.IsEqBypassed = false;
                 LoadProfileIntoViewModels(resetProfile);
                 RebuildTrayProfileItems();
+                HasUnsavedChanges = false;
                 ShowStatusBanner("Profile Reset", $"Restored '{resetProfile.Name}' to defaults.", isError: false);
             }
             finally
@@ -416,6 +454,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }).ConfigureAwait(false);
 
         await ApplyProfileAndSurfaceResultAsync(resetProfile).ConfigureAwait(false);
+    }
+
+    [RelayCommand]
+    private void ToggleRenameProfile()
+    {
+        if (!IsRenamingProfile)
+        {
+            EditableProfileName = SelectedProfile?.Name ?? EditableProfileName;
+            IsRenamingProfile = true;
+        }
+        else
+        {
+            CancelRenameProfile();
+        }
+    }
+
+    [RelayCommand]
+    private void CancelRenameProfile()
+    {
+        EditableProfileName = SelectedProfile?.Name ?? string.Empty;
+        IsRenamingProfile = false;
     }
 
     [RelayCommand]
@@ -442,6 +501,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await _dispatcher.InvokeAsync(() => SelectedProfile = match).ConfigureAwait(false);
     }
 
+    partial void OnEditableProfileNameChanged(string value) => UpdateHasUnsavedChanges();
+
+    partial void OnIsRenamingProfileChanged(bool value) => UpdateHasUnsavedChanges();
+
     partial void OnSelectedProfileChanged(UserProfile? value)
     {
         DeleteProfileCommand.NotifyCanExecuteChanged();
@@ -450,9 +513,20 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        EditableProfileName = value.Name;
-        LoadProfileIntoViewModels(value);
-        RebuildTrayProfileItems();
+        _suppressDirtyTracking = true;
+        try
+        {
+            EditableProfileName = value.Name;
+            IsRenamingProfile = false;
+            LoadProfileIntoViewModels(value);
+            RebuildTrayProfileItems();
+        }
+        finally
+        {
+            _suppressDirtyTracking = false;
+        }
+
+        HasUnsavedChanges = false;
         _ = SwitchToProfileAsync(value);
     }
 
@@ -565,6 +639,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AudioEq.StatusReporter = ShowStatusBanner;
         Microphone.StatusReporter = ShowStatusBanner;
         DeviceDiagnostics.StatusReporter = ShowStatusBanner;
+
+        AudioEq.PropertyChanged += OnChildSettingPropertyChanged;
+        foreach (EqBandViewModel band in AudioEq.Bands)
+        {
+            band.GainChanged += OnBandGainChanged;
+        }
+
+        SpatialAudio.PropertyChanged += OnChildSettingPropertyChanged;
+        Microphone.PropertyChanged += OnChildSettingPropertyChanged;
+        DeviceDiagnostics.PropertyChanged += OnChildSettingPropertyChanged;
 
         DeviceDiagnostics.ReconnectRequested = ReconnectHeadsetAsync;
 
@@ -732,6 +816,68 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    private void OnBandGainChanged(object? sender, EventArgs e) => UpdateHasUnsavedChanges();
+
+    private void OnChildSettingPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (string.IsNullOrEmpty(e.PropertyName) || ProfileTrackedProperties.Contains(e.PropertyName))
+        {
+            UpdateHasUnsavedChanges();
+        }
+    }
+
+    private void UpdateHasUnsavedChanges()
+    {
+        if (_suppressProfileSwitch || _suppressDirtyTracking || SelectedProfile is null)
+        {
+            return;
+        }
+
+        UserProfile snapshot = CaptureCurrentProfileSnapshot(SelectedProfile);
+        HasUnsavedChanges = !AreProfileSettingsEqual(SelectedProfile, snapshot);
+    }
+
+    private static bool AreProfileSettingsEqual(UserProfile baseline, UserProfile current)
+    {
+        if (!string.Equals(baseline.Name, current.Name, StringComparison.Ordinal) ||
+            Math.Abs(baseline.EqProfile.PreampDb - current.EqProfile.PreampDb) > 0.01 ||
+            baseline.EqProfile.Bands.Count != current.EqProfile.Bands.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < baseline.EqProfile.Bands.Count; i++)
+        {
+            EqBand expected = baseline.EqProfile.Bands[i];
+            EqBand actual = current.EqProfile.Bands[i];
+            if (Math.Abs(expected.FrequencyHz - actual.FrequencyHz) > 0.01 ||
+                Math.Abs(expected.GainDb - actual.GainDb) > 0.01)
+            {
+                return false;
+            }
+        }
+
+        MicDspSettings m1 = baseline.MicDspSettings;
+        MicDspSettings m2 = current.MicDspSettings;
+        if (m1.RnNoiseEnabled != m2.RnNoiseEnabled ||
+            !string.Equals(m1.RnnoiseChunkData ?? string.Empty, m2.RnnoiseChunkData ?? string.Empty, StringComparison.Ordinal) ||
+            m1.HighPassEnabled != m2.HighPassEnabled ||
+            Math.Abs(m1.HighPassHz - m2.HighPassHz) > 0.5 ||
+            Math.Abs(m1.LowGainDb - m2.LowGainDb) > 0.01 ||
+            Math.Abs(m1.MidGainDb - m2.MidGainDb) > 0.01 ||
+            Math.Abs(m1.HighGainDb - m2.HighGainDb) > 0.01 ||
+            Math.Abs(m1.GainDb - m2.GainDb) > 0.01)
+        {
+            return false;
+        }
+
+        return baseline.SpatialMode == current.SpatialMode &&
+               string.Equals(baseline.HeSuViWavPath ?? string.Empty, current.HeSuViWavPath ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
+               baseline.SidetoneEnabled == current.SidetoneEnabled &&
+               baseline.SidetoneLevelPercent == current.SidetoneLevelPercent &&
+               baseline.AutoPowerOffMinutes == current.AutoPowerOffMinutes;
+    }
+
     private void ShowStatusBanner(string title, string message, bool isError)
     {
         StatusBannerTitle = title;
@@ -787,6 +933,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _activeDriver.ConnectionChanged -= OnDriverConnectionChanged;
         _audioEndpointService.EndpointVolumeChanged -= OnEndpointVolumeChanged;
         _audioEndpointService.EndpointsChanged -= OnEndpointsChanged;
+
+        AudioEq.PropertyChanged -= OnChildSettingPropertyChanged;
+        foreach (EqBandViewModel band in AudioEq.Bands)
+        {
+            band.GainChanged -= OnBandGainChanged;
+        }
+
+        SpatialAudio.PropertyChanged -= OnChildSettingPropertyChanged;
+        Microphone.PropertyChanged -= OnChildSettingPropertyChanged;
+        DeviceDiagnostics.PropertyChanged -= OnChildSettingPropertyChanged;
 
         AudioEq.Dispose();
         Microphone.Dispose();

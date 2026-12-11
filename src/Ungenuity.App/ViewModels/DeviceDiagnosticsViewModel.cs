@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Globalization;
 using System.IO;
 using System.Security;
 using Ungenuity.App.Services;
@@ -19,6 +20,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly IWindowsStartupService _startupService;
     private readonly IProfileApplierService _profileApplier;
     private readonly IDispatcherService _dispatcher;
+    private readonly IFileDialogService? _fileDialogService;
     private readonly TimeSpan _sidetoneDebounceDelay;
     private readonly Lock _debounceGate = new();
 
@@ -34,13 +36,15 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IWindowsStartupService startupService,
         IProfileApplierService profileApplier,
         IDispatcherService dispatcher,
-        TimeSpan? sidetoneDebounceDelay = null)
+        TimeSpan? sidetoneDebounceDelay = null,
+        IFileDialogService? fileDialogService = null)
     {
         _prerequisitesChecker = prerequisitesChecker ?? throw new ArgumentNullException(nameof(prerequisitesChecker));
         _dspConfigWriter = dspConfigWriter ?? throw new ArgumentNullException(nameof(dspConfigWriter));
         _startupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
+        _fileDialogService = fileDialogService;
         _sidetoneDebounceDelay = sidetoneDebounceDelay ?? DefaultSidetoneDebounceDelay;
 
         DiagnosticWarnings = [];
@@ -220,6 +224,70 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         if (ReconnectRequested is not null)
         {
             await ReconnectRequested().ConfigureAwait(false);
+        }
+    }
+
+    [RelayCommand]
+    private void SetSidetonePreset(object? parameter)
+    {
+        int? parsed = parameter switch
+        {
+            int i => i,
+            double d => (int)Math.Round(d),
+            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result) => result,
+            _ => null,
+        };
+
+        if (parsed.HasValue)
+        {
+            SidetoneUiPercent = Math.Clamp(parsed.Value, 0, 100);
+        }
+    }
+
+    [RelayCommand]
+    private void BrowseSoundVolumeView()
+    {
+        if (_fileDialogService is null)
+        {
+            return;
+        }
+
+        string? initialDir = IsSoundVolumeViewAvailable && !string.IsNullOrWhiteSpace(SoundVolumeViewPathDisplay)
+            ? Path.GetDirectoryName(SoundVolumeViewPathDisplay)
+            : null;
+
+        string? selectedPath = _fileDialogService.PickExecutableFile("SoundVolumeView.exe", initialDir);
+        if (string.IsNullOrWhiteSpace(selectedPath) || !File.Exists(selectedPath))
+        {
+            return;
+        }
+
+        string toolsDir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+            "Ungenuity",
+            "tools");
+        string targetPath = Path.Combine(toolsDir, "SoundVolumeView.exe");
+
+        try
+        {
+            Directory.CreateDirectory(toolsDir);
+            if (!string.Equals(Path.GetFullPath(selectedPath), Path.GetFullPath(targetPath), StringComparison.OrdinalIgnoreCase))
+            {
+                File.Copy(selectedPath, targetPath, overwrite: true);
+            }
+
+            RefreshDiagnostics();
+            StatusReporter?.Invoke(
+                "SoundVolumeView Configured",
+                $"Installed SoundVolumeView.exe to '{targetPath}'.",
+                false);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            StatusReporter?.Invoke(
+                "SoundVolumeView Error",
+                $"Unable to copy SoundVolumeView.exe: {ex.Message}",
+                true);
         }
     }
 

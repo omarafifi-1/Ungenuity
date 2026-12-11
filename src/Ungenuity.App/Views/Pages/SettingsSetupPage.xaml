@@ -1,0 +1,353 @@
+<UserControl x:Class="Ungenuity.App.Views.Pages.SettingsSetupPage"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+             xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:vm="clr-namespace:Ungenuity.App.ViewModels"
+             mc:Ignorable="d"
+             d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
+             Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+             TextElement.Foreground="{StaticResource UngenuityTextPrimaryBrush}">
+    <StackPanel>
+
+        <!-- Card 1: Application Preferences -->
+        <Border Style="{StaticResource UngenuityCardStyle}">
+            <StackPanel>
+                <TextBlock Text="Application Preferences"
+                           Style="{StaticResource CardTitleTextStyle}"
+                           Margin="0,0,0,14" />
+
+                <Grid Margin="0,0,0,12">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                        <TextBlock Text="Launch Ungenuity on Windows startup"
+                                   FontSize="13"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                        <TextBlock Text="Automatically start Ungenuity and restore your active EQ, spatial audio, and sidetone profile on sign-in."
+                                   Style="{StaticResource CardSubtitleTextStyle}"
+                                   TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ui:ToggleSwitch Grid.Column="1"
+                                     VerticalAlignment="Center"
+                                     IsChecked="{Binding DeviceDiagnostics.LaunchOnWindowsStartup, Mode=TwoWay}" />
+                </Grid>
+
+                <Border BorderBrush="{StaticResource UngenuityCardBorderBrush}"
+                        BorderThickness="0,1,0,0"
+                        Padding="0,12,0,0">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="Minimize to system tray on close"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                            <TextBlock Text="Closing the window keeps Ungenuity active in the notification area with zero peak-meter polling until reopened. Use Tray → Exit to quit."
+                                       Style="{StaticResource CardSubtitleTextStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <Border Grid.Column="1"
+                                Style="{StaticResource UngenuityBadgePillStyle}"
+                                VerticalAlignment="Center">
+                            <TextBlock Text="Active"
+                                       FontSize="11"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource UngenuitySuccessBrush}" />
+                        </Border>
+                    </Grid>
+                </Border>
+            </StackPanel>
+        </Border>
+
+        <!-- Card 2: Audio Pipeline Diagnostics -->
+        <Border Style="{StaticResource UngenuityCardStyle}" Margin="0">
+            <StackPanel>
+                <Grid Margin="0,0,0,14">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition Width="Auto" />
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0">
+                        <TextBlock Text="Audio Pipeline Diagnostics"
+                                   Style="{StaticResource CardTitleTextStyle}" />
+                        <TextBlock Text="Live verification of Equalizer APO, RNNoise VST2, and SoundVolumeView prerequisites."
+                                   Style="{StaticResource CardSubtitleTextStyle}" />
+                    </StackPanel>
+                    <ui:Button Grid.Column="1"
+                               Content="Refresh"
+                               Icon="{ui:SymbolIcon ArrowClockwise16}"
+                               Command="{Binding DeviceDiagnostics.RefreshDiagnosticsCommand}" />
+                </Grid>
+
+                <!-- Row 1: Equalizer APO -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuitySuccessSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuitySuccessBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsEqualizerApoInstalled, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle20" Foreground="{StaticResource UngenuitySuccessBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Ready" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuitySuccessBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsEqualizerApoInstalled, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Warning20" Foreground="{StaticResource UngenuityWarningBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Missing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuityWarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="Equalizer APO"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding DeviceDiagnostics.EqualizerApoPathDisplay}"
+                                   ToolTip="{Binding DeviceDiagnostics.EqualizerApoPathDisplay}"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Row 2: config.txt Includes -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuitySuccessSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuitySuccessBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.HasMasterConfigIncludes, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle20" Foreground="{StaticResource UngenuitySuccessBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Ready" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuitySuccessBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.HasMasterConfigIncludes, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Warning20" Foreground="{StaticResource UngenuityWarningBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Action" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuityWarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="config.txt Includes"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Column="2"
+                                   Text="ungenuity_playback.txt &amp; ungenuity_mic.txt"
+                                   ToolTip="ungenuity_playback.txt &amp; ungenuity_mic.txt"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+
+                        <ui:Button Grid.Column="3"
+                                   Content="Fix Includes"
+                                   Appearance="Primary"
+                                   Margin="8,0,0,0"
+                                   Command="{Binding DeviceDiagnostics.AddMasterConfigIncludesCommand}"
+                                   Visibility="{Binding DeviceDiagnostics.ShowAddIncludesButton, Converter={StaticResource BoolToVisibilityConverter}}" />
+                    </Grid>
+                </Border>
+
+                <!-- Row 3: RNNoise VST2 DLL -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}" Margin="0,0,0,8">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuitySuccessSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuitySuccessBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsRnNoisePluginInstalled, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle20" Foreground="{StaticResource UngenuitySuccessBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Ready" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuitySuccessBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsRnNoisePluginInstalled, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Warning20" Foreground="{StaticResource UngenuityWarningBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Missing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuityWarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="RNNoise VST2 DLL"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding DeviceDiagnostics.RnNoisePluginPathDisplay}"
+                                   ToolTip="{Binding DeviceDiagnostics.RnNoisePluginPathDisplay}"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+                    </Grid>
+                </Border>
+
+                <!-- Row 4: SoundVolumeView.exe -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="Auto" />
+                            <ColumnDefinition Width="180" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuitySuccessSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuitySuccessBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsSoundVolumeViewAvailable, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="CheckmarkCircle20" Foreground="{StaticResource UngenuitySuccessBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Ready" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuitySuccessBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+                        <Border Grid.Column="0"
+                                Margin="0,0,12,0"
+                                CornerRadius="6"
+                                Padding="8,4"
+                                Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                BorderThickness="1"
+                                Visibility="{Binding DeviceDiagnostics.IsSoundVolumeViewAvailable, Converter={StaticResource InvertedBoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal">
+                                <ui:SymbolIcon Symbol="Warning20" Foreground="{StaticResource UngenuityWarningBrush}" Margin="0,0,6,0" />
+                                <TextBlock Text="Missing" FontSize="11" FontWeight="SemiBold" Foreground="{StaticResource UngenuityWarningBrush}" VerticalAlignment="Center" />
+                            </StackPanel>
+                        </Border>
+
+                        <TextBlock Grid.Column="1"
+                                   Text="SoundVolumeView.exe"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   FontWeight="SemiBold"
+                                   VerticalAlignment="Center" />
+
+                        <TextBlock Grid.Column="2"
+                                   Text="{Binding DeviceDiagnostics.SoundVolumeViewPathDisplay}"
+                                   ToolTip="{Binding DeviceDiagnostics.SoundVolumeViewPathDisplay}"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   TextTrimming="CharacterEllipsis"
+                                   VerticalAlignment="Center" />
+
+                        <ui:Button Grid.Column="3"
+                                   Content="Browse..."
+                                   Icon="{ui:SymbolIcon FolderOpen16}"
+                                   Margin="8,0,0,0"
+                                   Command="{Binding DeviceDiagnostics.BrowseSoundVolumeViewCommand}" />
+                    </Grid>
+                </Border>
+
+                <!-- Detected Warnings -->
+                <ItemsControl ItemsSource="{Binding DeviceDiagnostics.DiagnosticWarnings}"
+                              Margin="0,12,0,0">
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Border Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                    BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="10,8"
+                                    Margin="0,0,0,8">
+                                <TextBlock Text="{Binding}"
+                                           TextWrapping="Wrap"
+                                           FontSize="12"
+                                           Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                            </Border>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+
+                <!-- Concise 2-Bullet Windows Audio Checklist -->
+                <Border Style="{StaticResource UngenuitySubPanelStyle}"
+                        Margin="0,8,0,0">
+                    <StackPanel>
+                        <TextBlock Text="Windows Audio Checklist"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                   Margin="0,0,0,6" />
+                        <TextBlock Text="• Set your headset Microphone format to 48,000 Hz in Windows Sound settings (required by RNNoise VST2)."
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}" />
+                        <TextBlock Text="• Keep Audio Enhancements set to Device Default Effects on both Playback and Microphone endpoints."
+                                   FontSize="12"
+                                   TextWrapping="Wrap"
+                                   Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                   Margin="0,4,0,0" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+        </Border>
+
+    </StackPanel>
+</UserControl>
