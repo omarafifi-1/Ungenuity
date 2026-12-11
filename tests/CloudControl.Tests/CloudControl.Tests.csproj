@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
 
@@ -15,6 +16,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Using Include="System.IO" />
     <Using Include="Xunit" />
   </ItemGroup>
 
@@ -22,6 +24,7 @@
     <ProjectReference Include="..\..\src\CloudControl.Core\CloudControl.Core.csproj" />
     <ProjectReference Include="..\..\src\CloudControl.Hardware.Hid\CloudControl.Hardware.Hid.csproj" />
     <ProjectReference Include="..\..\src\CloudControl.Audio.Windows\CloudControl.Audio.Windows.csproj" />
+    <ProjectReference Include="..\..\src\CloudControl.App\CloudControl.App.csproj" />
   </ItemGroup>
 
 </Project>

@@ -143,6 +143,16 @@ public sealed class SpatialAudioServiceTests
         SpatialSwitchResult exceptionResult = await throwingService.SetModeAsync(SpatialMode.WindowsSonic);
         Assert.False(exceptionResult.Succeeded);
         Assert.Contains("Blocked by policy", exceptionResult.ErrorMessage, StringComparison.Ordinal);
+
+        var timeoutRunner = new FakeProcessRunner(_ => throw new TimeoutException("Process timed out after 10 seconds."));
+        var timeoutService = new SpatialAudioService(
+            processRunner: timeoutRunner,
+            configuredExecutablePath: exePath,
+            fileExists: _ => true);
+
+        SpatialSwitchResult timeoutResult = await timeoutService.SetModeAsync(SpatialMode.DtsHeadphoneX);
+        Assert.False(timeoutResult.Succeeded);
+        Assert.Contains("timed out", timeoutResult.ErrorMessage, StringComparison.Ordinal);
     }
 
     private static SpatialAudioService CreateService(HashSet<string> existingFiles, string configuredPath) =>

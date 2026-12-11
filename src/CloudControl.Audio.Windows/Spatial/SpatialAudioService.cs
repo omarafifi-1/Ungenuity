@@ -154,7 +154,7 @@ public sealed class SpatialAudioService : ISpatialAudioService
         {
             throw;
         }
-        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException)
+        catch (Exception ex) when (ex is Win32Exception or IOException or InvalidOperationException or TimeoutException)
         {
             return new SpatialSwitchResult(
                 Succeeded: false,

@@ -54,6 +54,16 @@ internal sealed class HidSharpFeatureTransport : IHidFeatureTransport
             {
                 if (device.TryOpen(out HidStream? hidStream) && hidStream is not null)
                 {
+                    try
+                    {
+                        hidStream.ReadTimeout = 2000;
+                        hidStream.WriteTimeout = 2000;
+                    }
+                    catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+                    {
+                        // Some virtual/mock streams may not allow timeout configuration.
+                    }
+
                     stream = new HidSharpFeatureStream(device.DevicePath ?? string.Empty, hidStream);
                     return true;
                 }
@@ -162,7 +172,14 @@ internal sealed class HidSharpFeatureTransport : IHidFeatureTransport
             handler = _devicesChanged;
         }
 
-        handler?.Invoke(this, EventArgs.Empty);
+        try
+        {
+            handler?.Invoke(this, EventArgs.Empty);
+        }
+        catch
+        {
+            // Never allow subscriber exceptions to escape onto HidSharp's device watcher thread.
+        }
     }
 
     private sealed class HidSharpFeatureStream(string devicePath, HidStream stream) : IHidFeatureStream

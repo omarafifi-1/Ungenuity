@@ -4,6 +4,22 @@ namespace CloudControl.Audio.Windows.Spatial;
 
 public sealed class ProcessRunner : IProcessRunner
 {
+    public static readonly TimeSpan DefaultTimeout = TimeSpan.FromSeconds(10);
+
+    private readonly TimeSpan _timeout;
+
+    public ProcessRunner()
+        : this(DefaultTimeout)
+    {
+    }
+
+    public ProcessRunner(TimeSpan timeout)
+    {
+        _timeout = timeout > TimeSpan.Zero
+            ? timeout
+            : throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be positive.");
+    }
+
     public async Task<ProcessExecutionResult> RunAsync(
         string fileName,
         IReadOnlyList<string> arguments,
@@ -33,12 +49,21 @@ public sealed class ProcessRunner : IProcessRunner
             throw new InvalidOperationException($"Failed to start process '{fileName}'.");
         }
 
-        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(cancellationToken);
-        Task<string> stderrTask = process.StandardError.ReadToEndAsync(cancellationToken);
+        using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        timeoutCts.CancelAfter(_timeout);
+        CancellationToken linkedToken = timeoutCts.Token;
+
+        Task<string> stdoutTask = process.StandardOutput.ReadToEndAsync(linkedToken);
+        Task<string> stderrTask = process.StandardError.ReadToEndAsync(linkedToken);
 
         try
         {
-            await process.WaitForExitAsync(cancellationToken).ConfigureAwait(false);
+            await process.WaitForExitAsync(linkedToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+        {
+            TryKill(process);
+            throw new TimeoutException($"Process '{fileName}' timed out after {_timeout.TotalSeconds:0.#} seconds.");
         }
         catch (OperationCanceledException)
         {

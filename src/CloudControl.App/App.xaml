@@ -1,7 +1,59 @@
 <Application x:Class="CloudControl.App.App"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             StartupUri="MainWindow.xaml">
+             xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
+             xmlns:tb="http://www.hardcodet.net/taskbar"
+             xmlns:conv="clr-namespace:CloudControl.App.Converters"
+             xmlns:vm="clr-namespace:CloudControl.App.ViewModels"
+             ShutdownMode="OnExplicitShutdown">
     <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ui:ThemesDictionary Theme="Dark" />
+                <ui:ControlsDictionary />
+            </ResourceDictionary.MergedDictionaries>
+
+            <conv:BoolToVisibilityConverter x:Key="BoolToVisibilityConverter" />
+            <conv:BoolToVisibilityConverter x:Key="InvertedBoolToVisibilityConverter" Invert="True" />
+            <conv:BoolToInfoBarSeverityConverter x:Key="BoolToInfoBarSeverityConverter" />
+            <conv:BoolToConnectionBrushConverter x:Key="BoolToConnectionBrushConverter" />
+
+            <tb:TaskbarIcon x:Key="TrayIcon"
+                            ToolTipText="{Binding TrayToolTip}"
+                            DoubleClickCommand="{Binding ShowWindowCommand}">
+                <tb:TaskbarIcon.ContextMenu>
+                    <ContextMenu>
+                        <MenuItem Header="Show CloudControl"
+                                  Command="{Binding ShowWindowCommand}" />
+                        <MenuItem Header="Profiles"
+                                  ItemsSource="{Binding TrayProfileItems}">
+                            <MenuItem.ItemContainerStyle>
+                                <Style TargetType="MenuItem"
+                                       d:DataContext="{d:DesignInstance Type=vm:ProfileMenuItemViewModel}"
+                                       xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
+                                       xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
+                                       mc:Ignorable="d">
+                                    <Setter Property="Header" Value="{Binding Name}" />
+                                    <Setter Property="IsCheckable" Value="True" />
+                                    <Setter Property="IsChecked" Value="{Binding IsActive, Mode=OneWay}" />
+                                    <Setter Property="Command" Value="{Binding SelectCommand}" />
+                                </Style>
+                            </MenuItem.ItemContainerStyle>
+                        </MenuItem>
+                        <Separator />
+                        <MenuItem Header="Toggle Sidetone"
+                                  IsCheckable="True"
+                                  IsChecked="{Binding DeviceDiagnostics.SidetoneEnabled, Mode=TwoWay}"
+                                  Visibility="{Binding DeviceDiagnostics.SupportsSidetoneToggle, Converter={StaticResource BoolToVisibilityConverter}}" />
+                        <MenuItem Header="Mute Microphone"
+                                  IsCheckable="True"
+                                  IsChecked="{Binding Microphone.IsMicMuted, Mode=TwoWay}" />
+                        <Separator />
+                        <MenuItem Header="Exit"
+                                  Command="{Binding ExitApplicationCommand}" />
+                    </ContextMenu>
+                </tb:TaskbarIcon.ContextMenu>
+            </tb:TaskbarIcon>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

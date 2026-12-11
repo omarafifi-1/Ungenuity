@@ -8,44 +8,43 @@ namespace CloudControl.Audio.Windows.Endpoints;
 
 public sealed class WindowsAudioEndpointService : IAudioEndpointService
 {
-    private readonly Lock _syncRoot = new();
-    private readonly string _headsetNameToken;
-    private readonly MMDeviceEnumerator _enumerator;
-    private readonly NotificationClient _notificationClient;
+    private static readonly TimeSpan PeakPollTimeout = TimeSpan.FromMilliseconds(150);
 
+    private readonly MtaComDispatcher _mtaDispatcher = new();
+    private readonly string _headsetNameToken;
+
+    private MMDeviceEnumerator? _enumerator;
+    private NotificationClient? _notificationClient;
     private MMDevice? _trackedPlaybackDevice;
     private MMDevice? _trackedCaptureDevice;
     private AudioEndpointVolumeNotificationDelegate? _playbackVolumeHandler;
     private AudioEndpointVolumeNotificationDelegate? _captureVolumeHandler;
-    private bool _disposed;
+    private volatile bool _initialized;
+    private int _disposedFlag;
 
     public WindowsAudioEndpointService(string headsetNameToken = HeadsetEndpointMatcher.DefaultHeadsetNameToken)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(headsetNameToken);
         _headsetNameToken = headsetNameToken.Trim();
-
-        _enumerator = new MMDeviceEnumerator();
-        _notificationClient = new NotificationClient(this);
-        _enumerator.RegisterEndpointNotificationCallback(_notificationClient);
-
-        RefreshTrackedDevices();
     }
+
+    private bool IsDisposed => Volatile.Read(ref _disposedFlag) != 0;
 
     public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
     public event EventHandler? EndpointsChanged;
 
     public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(EnumerateEndpoints(DataFlow.Render));
+        return _mtaDispatcher.InvokeAsync(() => EnumerateEndpointsOnMta(DataFlow.Render), cancellationToken);
     }
 
     public Task<IReadOnlyList<AudioEndpointInfo>> GetCaptureEndpointsAsync(CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         cancellationToken.ThrowIfCancellationRequested();
-        return Task.FromResult(EnumerateEndpoints(DataFlow.Capture));
+        return _mtaDispatcher.InvokeAsync(() => EnumerateEndpointsOnMta(DataFlow.Capture), cancellationToken);
     }
 
     public async Task<AudioEndpointInfo?> FindHeadsetPlaybackEndpointAsync(CancellationToken cancellationToken = default)
@@ -68,68 +67,77 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     public Task<float> GetMasterVolumeAsync(string endpointId, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        float volume = WithEndpointDevice(endpointId, static device => device.AudioEndpointVolume.MasterVolumeLevelScalar);
-        return Task.FromResult(volume);
+        return _mtaDispatcher.InvokeAsync(
+            () => WithEndpointDeviceOnMta(endpointId, static device => device.AudioEndpointVolume.MasterVolumeLevelScalar),
+            cancellationToken);
     }
 
     public Task SetMasterVolumeAsync(string endpointId, float volumeScalar, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
         cancellationToken.ThrowIfCancellationRequested();
 
         float clamped = Math.Clamp(volumeScalar, 0.0f, 1.0f);
-        WithEndpointDevice(endpointId, device =>
-        {
-            device.AudioEndpointVolume.MasterVolumeLevelScalar = clamped;
-            return 0;
-        });
-
-        return Task.CompletedTask;
+        return _mtaDispatcher.InvokeAsync(
+            () => WithEndpointDeviceOnMta(endpointId, device =>
+            {
+                device.AudioEndpointVolume.MasterVolumeLevelScalar = clamped;
+                return 0;
+            }),
+            cancellationToken);
     }
 
     public Task<bool> GetMuteAsync(string endpointId, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        bool muted = WithEndpointDevice(endpointId, static device => device.AudioEndpointVolume.Mute);
-        return Task.FromResult(muted);
+        return _mtaDispatcher.InvokeAsync(
+            () => WithEndpointDeviceOnMta(endpointId, static device => device.AudioEndpointVolume.Mute),
+            cancellationToken);
     }
 
     public Task SetMuteAsync(string endpointId, bool muted, CancellationToken cancellationToken = default)
     {
-        ObjectDisposedException.ThrowIf(_disposed, this);
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
         ArgumentException.ThrowIfNullOrWhiteSpace(endpointId);
         cancellationToken.ThrowIfCancellationRequested();
 
-        WithEndpointDevice(endpointId, device =>
-        {
-            device.AudioEndpointVolume.Mute = muted;
-            return 0;
-        });
-
-        return Task.CompletedTask;
+        return _mtaDispatcher.InvokeAsync(
+            () => WithEndpointDeviceOnMta(endpointId, device =>
+            {
+                device.AudioEndpointVolume.Mute = muted;
+                return 0;
+            }),
+            cancellationToken);
     }
 
     public float GetPeakLevel(string endpointId)
     {
-        if (_disposed || string.IsNullOrWhiteSpace(endpointId))
+        if (IsDisposed || string.IsNullOrWhiteSpace(endpointId))
         {
             return 0.0f;
         }
 
         try
         {
-            float peak = WithEndpointDevice(endpointId, static device => device.AudioMeterInformation.MasterPeakValue);
-            return Math.Clamp(peak, 0.0f, 1.0f);
+            if (_mtaDispatcher.TryInvokeSynchronous(
+                    () => WithEndpointDeviceOnMta(endpointId, static device => device.AudioMeterInformation.MasterPeakValue),
+                    PeakPollTimeout,
+                    out float peak))
+            {
+                return Math.Clamp(peak, 0.0f, 1.0f);
+            }
+
+            return 0.0f;
         }
-        catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
         {
             return 0.0f;
         }
@@ -137,131 +145,149 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     public float GetHeadsetMicPeakLevel()
     {
-        lock (_syncRoot)
+        if (IsDisposed || !_initialized)
         {
-            if (_disposed || _trackedCaptureDevice is null)
+            return 0.0f;
+        }
+
+        try
+        {
+            if (_mtaDispatcher.TryInvokeSynchronous(
+                    ReadHeadsetMicPeakLevelOnMta,
+                    PeakPollTimeout,
+                    out float peak))
             {
-                return 0.0f;
+                return peak;
             }
 
-            try
-            {
-                return Math.Clamp(_trackedCaptureDevice.AudioMeterInformation.MasterPeakValue, 0.0f, 1.0f);
-            }
-            catch (COMException)
-            {
-                return 0.0f;
-            }
+            return 0.0f;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
+        {
+            return 0.0f;
         }
     }
 
     public void Dispose()
     {
-        lock (_syncRoot)
+        if (Interlocked.Exchange(ref _disposedFlag, 1) != 0)
         {
-            if (_disposed)
-            {
-                return;
-            }
+            return;
+        }
 
-            _disposed = true;
-            DetachTrackedDevice(ref _trackedPlaybackDevice, ref _playbackVolumeHandler);
+        _mtaDispatcher.DisposeWithCleanup(DisposeComResourcesOnMta);
+    }
+
+    private float ReadHeadsetMicPeakLevelOnMta()
+    {
+        if (IsDisposed || !_initialized || _trackedCaptureDevice is null)
+        {
+            return 0.0f;
+        }
+
+        try
+        {
+            return Math.Clamp(_trackedCaptureDevice.AudioMeterInformation.MasterPeakValue, 0.0f, 1.0f);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
+        {
+            // Device handle may have been invalidated by USB unplug or audio service restart.
             DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
-
-            try
-            {
-                _enumerator.UnregisterEndpointNotificationCallback(_notificationClient);
-            }
-            catch (COMException)
-            {
-                // Ignore COM teardown errors during shutdown.
-            }
-
-            _enumerator.Dispose();
+            ScheduleRefreshFromNotification();
+            return 0.0f;
         }
     }
 
-    private IReadOnlyList<AudioEndpointInfo> EnumerateEndpoints(DataFlow flow)
+    private MMDeviceEnumerator EnsureInitializedOnMta()
     {
-        lock (_syncRoot)
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+
+        if (_enumerator is not null)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-
-            string? defaultDeviceId = TryGetDefaultEndpointId(flow);
-            var results = new List<AudioEndpointInfo>();
-
-            var collection = _enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active);
-            foreach (MMDevice device in collection)
-            {
-                using (device)
-                {
-                    bool isDefault = defaultDeviceId is not null &&
-                        string.Equals(device.ID, defaultDeviceId, StringComparison.OrdinalIgnoreCase);
-
-                    results.Add(new AudioEndpointInfo(device.ID, device.FriendlyName, isDefault));
-                }
-            }
-
-            return results;
+            return _enumerator;
         }
+
+        _enumerator = new MMDeviceEnumerator();
+        _notificationClient = new NotificationClient(this);
+        _enumerator.RegisterEndpointNotificationCallback(_notificationClient);
+        _initialized = true;
+        RefreshTrackedDevicesOnMta();
+        return _enumerator;
     }
 
-    private T WithEndpointDevice<T>(string endpointId, Func<MMDevice, T> action)
+    private IReadOnlyList<AudioEndpointInfo> EnumerateEndpointsOnMta(DataFlow flow)
     {
-        lock (_syncRoot)
+        MMDeviceEnumerator enumerator = EnsureInitializedOnMta();
+
+        string? defaultDeviceId = TryGetDefaultEndpointIdOnMta(enumerator, flow);
+        var results = new List<AudioEndpointInfo>();
+
+        var collection = enumerator.EnumerateAudioEndPoints(flow, DeviceState.Active);
+        foreach (MMDevice device in collection)
         {
-            ObjectDisposedException.ThrowIf(_disposed, this);
-
-            if (_trackedPlaybackDevice is not null &&
-                string.Equals(_trackedPlaybackDevice.ID, endpointId, StringComparison.OrdinalIgnoreCase))
+            using (device)
             {
-                return action(_trackedPlaybackDevice);
-            }
+                bool isDefault = defaultDeviceId is not null &&
+                    string.Equals(device.ID, defaultDeviceId, StringComparison.OrdinalIgnoreCase);
 
-            if (_trackedCaptureDevice is not null &&
-                string.Equals(_trackedCaptureDevice.ID, endpointId, StringComparison.OrdinalIgnoreCase))
-            {
-                return action(_trackedCaptureDevice);
+                results.Add(new AudioEndpointInfo(device.ID, device.FriendlyName, isDefault));
             }
-
-            using MMDevice device = _enumerator.GetDevice(endpointId);
-            return action(device);
         }
+
+        return results;
     }
 
-    private void RefreshTrackedDevices()
+    private T WithEndpointDeviceOnMta<T>(string endpointId, Func<MMDevice, T> action)
     {
-        lock (_syncRoot)
+        MMDeviceEnumerator enumerator = EnsureInitializedOnMta();
+
+        if (_trackedPlaybackDevice is not null &&
+            string.Equals(_trackedPlaybackDevice.ID, endpointId, StringComparison.OrdinalIgnoreCase))
         {
-            if (_disposed)
-            {
-                return;
-            }
-
-            RebindTrackedDevice(
-                DataFlow.Render,
-                HeadsetEndpointMatcher.PlaybackConnectorToken,
-                isCapture: false,
-                ref _trackedPlaybackDevice,
-                ref _playbackVolumeHandler);
-
-            RebindTrackedDevice(
-                DataFlow.Capture,
-                HeadsetEndpointMatcher.CaptureConnectorToken,
-                isCapture: true,
-                ref _trackedCaptureDevice,
-                ref _captureVolumeHandler);
+            return action(_trackedPlaybackDevice);
         }
+
+        if (_trackedCaptureDevice is not null &&
+            string.Equals(_trackedCaptureDevice.ID, endpointId, StringComparison.OrdinalIgnoreCase))
+        {
+            return action(_trackedCaptureDevice);
+        }
+
+        using MMDevice device = enumerator.GetDevice(endpointId);
+        return action(device);
     }
 
-    private void RebindTrackedDevice(
+    private void RefreshTrackedDevicesOnMta()
+    {
+        if (IsDisposed || !_initialized)
+        {
+            return;
+        }
+
+        RebindTrackedDeviceOnMta(
+            DataFlow.Render,
+            HeadsetEndpointMatcher.PlaybackConnectorToken,
+            isCapture: false,
+            ref _trackedPlaybackDevice,
+            ref _playbackVolumeHandler);
+
+        RebindTrackedDeviceOnMta(
+            DataFlow.Capture,
+            HeadsetEndpointMatcher.CaptureConnectorToken,
+            isCapture: true,
+            ref _trackedCaptureDevice,
+            ref _captureVolumeHandler);
+    }
+
+    private void RebindTrackedDeviceOnMta(
         DataFlow flow,
         string connectorToken,
         bool isCapture,
         ref MMDevice? currentDevice,
         ref AudioEndpointVolumeNotificationDelegate? currentHandler)
     {
-        var endpoints = EnumerateEndpoints(flow);
+        MMDeviceEnumerator enumerator = EnsureInitializedOnMta();
+        IReadOnlyList<AudioEndpointInfo> endpoints = EnumerateEndpointsOnMta(flow);
         AudioEndpointInfo? match = HeadsetEndpointMatcher.FindBestMatch(endpoints, _headsetNameToken, connectorToken);
 
         if (match is null)
@@ -280,32 +306,64 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
         try
         {
-            MMDevice nextDevice = _enumerator.GetDevice(match.Id);
+            MMDevice nextDevice = enumerator.GetDevice(match.Id);
             string capturedId = nextDevice.ID;
 
             AudioEndpointVolumeNotificationDelegate handler = data =>
             {
-                if (_disposed || data is null)
+                if (IsDisposed || data is null)
                 {
                     return;
                 }
 
-                EndpointVolumeChanged?.Invoke(
-                    this,
-                    new AudioVolumeChangedEventArgs(
-                        capturedId,
-                        isCapture,
-                        data.MasterVolume,
-                        data.Muted));
+                try
+                {
+                    EndpointVolumeChanged?.Invoke(
+                        this,
+                        new AudioVolumeChangedEventArgs(
+                            capturedId,
+                            isCapture,
+                            data.MasterVolume,
+                            data.Muted));
+                }
+                catch
+                {
+                    // Never allow managed exceptions to unwind across native COM notification callbacks.
+                }
             };
 
             nextDevice.AudioEndpointVolume.OnVolumeNotification += handler;
             currentDevice = nextDevice;
             currentHandler = handler;
         }
-        catch (COMException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException)
         {
             DetachTrackedDevice(ref currentDevice, ref currentHandler);
+        }
+    }
+
+    private void DisposeComResourcesOnMta()
+    {
+        DetachTrackedDevice(ref _trackedPlaybackDevice, ref _playbackVolumeHandler);
+        DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
+
+        if (_enumerator is not null)
+        {
+            if (_notificationClient is not null)
+            {
+                try
+                {
+                    _enumerator.UnregisterEndpointNotificationCallback(_notificationClient);
+                }
+                catch (COMException)
+                {
+                    // Ignore COM teardown errors during shutdown.
+                }
+            }
+
+            _enumerator.Dispose();
+            _enumerator = null;
+            _notificationClient = null;
         }
     }
 
@@ -326,9 +384,9 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
                 device.AudioEndpointVolume.OnVolumeNotification -= handler;
             }
         }
-        catch (COMException)
+        catch (Exception ex) when (ex is COMException or InvalidCastException or ObjectDisposedException)
         {
-            // Device may already be unplugged.
+            // Device may already be unplugged or COM proxy disconnected.
         }
         finally
         {
@@ -338,11 +396,11 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         }
     }
 
-    private string? TryGetDefaultEndpointId(DataFlow flow)
+    private static string? TryGetDefaultEndpointIdOnMta(MMDeviceEnumerator enumerator, DataFlow flow)
     {
         try
         {
-            using MMDevice defaultDevice = _enumerator.GetDefaultAudioEndpoint(flow, Role.Multimedia);
+            using MMDevice defaultDevice = enumerator.GetDefaultAudioEndpoint(flow, Role.Multimedia);
             return defaultDevice.ID;
         }
         catch (COMException)
@@ -353,22 +411,28 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     private void ScheduleRefreshFromNotification()
     {
-        if (_disposed)
+        if (IsDisposed)
         {
             return;
         }
 
-        _ = Task.Run(() =>
+        _mtaDispatcher.EnqueueFireAndForget(() =>
         {
             try
             {
-                RefreshTrackedDevices();
-                if (!_disposed)
+                RefreshTrackedDevicesOnMta();
+                if (!IsDisposed)
                 {
-                    EndpointsChanged?.Invoke(this, EventArgs.Empty);
+                    _ = Task.Run(() =>
+                    {
+                        if (!IsDisposed)
+                        {
+                            EndpointsChanged?.Invoke(this, EventArgs.Empty);
+                        }
+                    });
                 }
             }
-            catch (Exception ex) when (ex is COMException or ObjectDisposedException)
+            catch (Exception ex) when (ex is COMException or InvalidCastException or ObjectDisposedException)
             {
                 // Ignore transient COM races during rapid unplug/replug or shutdown.
             }
@@ -378,20 +442,32 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
     private sealed class NotificationClient(WindowsAudioEndpointService owner) : IMMNotificationClient
     {
         public void OnDeviceStateChanged(string deviceId, DeviceState newState) =>
-            owner.ScheduleRefreshFromNotification();
+            SafeScheduleRefresh();
 
         public void OnDeviceAdded(string pwstrDeviceId) =>
-            owner.ScheduleRefreshFromNotification();
+            SafeScheduleRefresh();
 
         public void OnDeviceRemoved(string deviceId) =>
-            owner.ScheduleRefreshFromNotification();
+            SafeScheduleRefresh();
 
         public void OnDefaultDeviceChanged(DataFlow flow, Role role, string defaultDeviceId) =>
-            owner.ScheduleRefreshFromNotification();
+            SafeScheduleRefresh();
 
         public void OnPropertyValueChanged(string pwstrDeviceId, PropertyKey key)
         {
             // Property updates do not change active endpoint topology.
+        }
+
+        private void SafeScheduleRefresh()
+        {
+            try
+            {
+                owner.ScheduleRefreshFromNotification();
+            }
+            catch
+            {
+                // Never allow managed exceptions to unwind across native COM notification callbacks.
+            }
         }
     }
 }

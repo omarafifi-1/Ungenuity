@@ -1,7 +1,506 @@
+using System.Diagnostics;
+using System.Drawing;
 using System.Windows;
+using System.Windows.Threading;
+using CloudControl.App.Services;
+using CloudControl.App.ViewModels;
+using CloudControl.Audio.Windows.Diagnostics;
+using CloudControl.Audio.Windows.Dsp;
+using CloudControl.Audio.Windows.Endpoints;
+using CloudControl.Audio.Windows.Profiles;
+using CloudControl.Audio.Windows.Spatial;
+using CloudControl.Core.Interfaces;
+using CloudControl.Hardware.Hid.Drivers;
+using CloudControl.Hardware.Hid.Protocols;
+using CloudControl.Hardware.Hid.Registry;
+using Hardcodet.Wpf.TaskbarNotification;
+using Microsoft.Extensions.DependencyInjection;
+using Wpf.Ui.Appearance;
+using Wpf.Ui.Controls;
+using MessageBox = System.Windows.MessageBox;
+using MessageBoxButton = System.Windows.MessageBoxButton;
+using MessageBoxImage = System.Windows.MessageBoxImage;
 
 namespace CloudControl.App;
 
 public partial class App : Application
 {
+    private SingleInstanceGuard? _singleInstanceGuard;
+    private ServiceProvider? _serviceProvider;
+    private TaskbarIcon? _trayIcon;
+    private Icon? _trayDrawingIcon;
+    private MainViewModel? _mainViewModel;
+    private MainWindow? _mainWindow;
+    private bool _mainWindowShown;
+    private bool _isExiting;
+
+    protected override void OnStartup(StartupEventArgs e)
+    {
+        DispatcherUnhandledException += OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException += OnUnobservedTaskException;
+
+        base.OnStartup(e);
+
+        try
+        {
+            StartupLogger.Log($"OnStartup entered (PID={Environment.ProcessId}).");
+
+            _singleInstanceGuard = new SingleInstanceGuard();
+            if (!_singleInstanceGuard.IsPrimaryInstance)
+            {
+                StartupLogger.Log("Secondary launch detected; requesting primary instance window activation.");
+                bool acknowledged = _singleInstanceGuard.TrySignalPrimaryAndWaitForAck(TimeSpan.FromMilliseconds(900));
+                if (acknowledged)
+                {
+                    StartupLogger.Log("Primary instance acknowledged window activation; exiting secondary process.");
+                    _singleInstanceGuard.Dispose();
+                    _singleInstanceGuard = null;
+                    Shutdown(0);
+                    return;
+                }
+
+                StartupLogger.Log(
+                    "Primary instance did not acknowledge activation within 900ms; terminating unresponsive zombie instances and continuing startup.");
+                TerminateUnresponsiveSiblingInstances();
+                _singleInstanceGuard.Dispose();
+                _singleInstanceGuard = new SingleInstanceGuard();
+            }
+
+            StartupLogger.Log($"SingleInstance resolved (IsPrimary={_singleInstanceGuard.IsPrimaryInstance}).");
+
+            _serviceProvider = BuildServiceProvider();
+            _mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
+            _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+            MainWindow = _mainWindow;
+
+            ApplyDarkThemeSafe();
+
+            _mainViewModel.RequestShowWindow += OnRequestShowWindow;
+            _mainViewModel.RequestExitApplication += OnRequestExitApplication;
+
+            _singleInstanceGuard.StartListening(ActivateWindowFromListenerThread);
+
+            // Show and foreground-activate the main window immediately before any async hardware/audio/tray work.
+            BringWindowToFrontAndConfirm();
+            _mainWindowShown = true;
+            StartupLogger.Log("MainWindow shown and activated.");
+
+            InitializeTrayIconSafe();
+
+            Dispatcher.BeginInvoke(
+                DispatcherPriority.Loaded,
+                new Action(() => _ = RunPostShowInitializationAsync()));
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("OnStartup", ex);
+            ShowFatalStartupDialog("CloudControl failed to start", ex);
+
+            if (!_mainWindowShown)
+            {
+                CleanupWithoutBlocking();
+                Shutdown(1);
+            }
+        }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        DispatcherUnhandledException -= OnDispatcherUnhandledException;
+        AppDomain.CurrentDomain.UnhandledException -= OnDomainUnhandledException;
+        TaskScheduler.UnobservedTaskException -= OnUnobservedTaskException;
+
+        CleanupWithoutBlocking();
+        base.OnExit(e);
+    }
+
+    private static ServiceProvider BuildServiceProvider()
+    {
+        var services = new ServiceCollection();
+
+        // Hardware drivers & registry (never perform synchronous HID enumeration on the UI thread)
+        services.AddSingleton<Cloud3WiredDriver>();
+        services.AddSingleton(sp =>
+        {
+            var registry = HeadsetDriverRegistry.CreateDefault();
+            registry.Register(
+                Cloud3WiredPacketBuilder.VendorId,
+                Cloud3WiredPacketBuilder.ProductId,
+                Cloud3WiredDriver.DefaultDisplayName,
+                Cloud3WiredDriver.SupportedCapabilities,
+                () => sp.GetRequiredService<Cloud3WiredDriver>());
+            return registry;
+        });
+        services.AddSingleton<IHeadsetDriver>(sp =>
+            sp.GetRequiredService<HeadsetDriverRegistry>()
+                .CreateDriver(Cloud3WiredPacketBuilder.VendorId, Cloud3WiredPacketBuilder.ProductId));
+
+        // Audio DSP, spatial sound, endpoints, diagnostics & profiles
+        services.AddSingleton<EqualizerApoConfigWriter>();
+        services.AddSingleton<IDspConfigWriter>(sp => sp.GetRequiredService<EqualizerApoConfigWriter>());
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<SpatialAudioService>(sp => new SpatialAudioService(sp.GetRequiredService<IProcessRunner>()));
+        services.AddSingleton<ISpatialAudioService>(sp => sp.GetRequiredService<SpatialAudioService>());
+        services.AddSingleton<AudioPrerequisitesChecker>(sp => new AudioPrerequisitesChecker(
+            sp.GetRequiredService<EqualizerApoConfigWriter>(),
+            sp.GetRequiredService<SpatialAudioService>()));
+        services.AddSingleton<IAudioPrerequisitesChecker>(sp => sp.GetRequiredService<AudioPrerequisitesChecker>());
+        services.AddSingleton<WindowsAudioEndpointService>();
+        services.AddSingleton<IAudioEndpointService>(sp => sp.GetRequiredService<WindowsAudioEndpointService>());
+        services.AddSingleton<JsonProfileStore>();
+        services.AddSingleton<IProfileStore>(sp => sp.GetRequiredService<JsonProfileStore>());
+
+        // App services
+        services.AddSingleton<IWindowsStartupService, WindowsStartupService>();
+        services.AddSingleton<IDispatcherService, WpfDispatcherService>();
+        services.AddSingleton<IPeakMeterTimer, WpfPeakMeterTimer>();
+        services.AddSingleton<IFileDialogService, WpfFileDialogService>();
+        services.AddSingleton<IProfileApplierService, ProfileApplierService>();
+
+        // ViewModels & MainWindow
+        services.AddSingleton<AudioEqViewModel>();
+        services.AddSingleton<SpatialAudioViewModel>();
+        services.AddSingleton<MicrophoneViewModel>();
+        services.AddSingleton<DeviceDiagnosticsViewModel>();
+        services.AddSingleton<MainViewModel>();
+        services.AddSingleton<MainWindow>();
+
+        return services.BuildServiceProvider();
+    }
+
+    private static void TerminateUnresponsiveSiblingInstances()
+    {
+        try
+        {
+            int currentPid = Environment.ProcessId;
+            string processName = Process.GetCurrentProcess().ProcessName;
+            foreach (Process sibling in Process.GetProcessesByName(processName))
+            {
+                using (sibling)
+                {
+                    if (sibling.Id == currentPid)
+                    {
+                        continue;
+                    }
+
+                    if (sibling.MainWindowHandle == IntPtr.Zero)
+                    {
+                        StartupLogger.Log($"Terminating unresponsive sibling process PID={sibling.Id}.");
+                        sibling.Kill(entireProcessTree: false);
+                        sibling.WaitForExit(500);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("TerminateUnresponsiveSiblingInstances", ex);
+        }
+    }
+
+    private void ApplyDarkThemeSafe()
+    {
+        try
+        {
+            ApplicationThemeManager.Apply(
+                ApplicationTheme.Dark,
+                WindowBackdropType.Mica,
+                updateAccent: true);
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("ApplyDarkTheme(Mica)", ex);
+            try
+            {
+                ApplicationThemeManager.Apply(
+                    ApplicationTheme.Dark,
+                    WindowBackdropType.None,
+                    updateAccent: true);
+            }
+            catch (Exception fallbackEx)
+            {
+                StartupLogger.LogException("ApplyDarkTheme(Fallback)", fallbackEx);
+            }
+        }
+    }
+
+    private void InitializeTrayIconSafe()
+    {
+        try
+        {
+            _trayIcon = (TaskbarIcon)FindResource("TrayIcon");
+            _trayIcon.DataContext = _mainViewModel;
+            _trayDrawingIcon = TrayIconFactory.CreateTrayIcon();
+            _trayIcon.Icon = _trayDrawingIcon;
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("InitializeTrayIcon", ex);
+            SurfaceStartupBanner("System Tray Warning", $"System tray icon could not be initialized: {ex.Message}");
+        }
+    }
+
+    private async Task RunPostShowInitializationAsync()
+    {
+        if (_mainViewModel is null || _isExiting)
+        {
+            return;
+        }
+
+        try
+        {
+            using var startupCts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+            await Task.Run(() => _mainViewModel.InitializeAsync(startupCts.Token), startupCts.Token);
+            StartupLogger.Log("PostShowInitialization completed.");
+        }
+        catch (OperationCanceledException ex)
+        {
+            StartupLogger.LogException("PostShowInitializationTimeout", ex);
+            SurfaceStartupBanner(
+                "Initialization Timed Out",
+                "Background headset or audio initialization took longer than expected. You can reconnect from Device & Diagnostics.");
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("PostShowInitialization", ex);
+            SurfaceStartupBanner("Initialization Warning", ex.Message);
+        }
+    }
+
+    private void SurfaceStartupBanner(string title, string message)
+    {
+        if (_mainViewModel is null || _isExiting)
+        {
+            return;
+        }
+
+        _mainViewModel.StatusBannerTitle = title;
+        _mainViewModel.StatusBannerMessage = message;
+        _mainViewModel.IsStatusBannerError = true;
+        _mainViewModel.IsStatusBannerOpen = true;
+    }
+
+    private bool ActivateWindowFromListenerThread()
+    {
+        try
+        {
+            if (_isExiting || Dispatcher.HasShutdownStarted || Dispatcher.HasShutdownFinished)
+            {
+                return false;
+            }
+
+            var gate = new object();
+            bool completed = false;
+            bool confirmed = false;
+
+            _ = Dispatcher.BeginInvoke(() =>
+            {
+                try
+                {
+                    confirmed = BringWindowToFrontAndConfirm();
+                }
+                finally
+                {
+                    lock (gate)
+                    {
+                        completed = true;
+                        Monitor.PulseAll(gate);
+                    }
+                }
+            });
+
+            lock (gate)
+            {
+                if (!completed)
+                {
+                    Monitor.Wait(gate, TimeSpan.FromMilliseconds(600));
+                }
+
+                return completed && confirmed;
+            }
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private void OnDispatcherUnhandledException(object sender, DispatcherUnhandledExceptionEventArgs e)
+    {
+        StartupLogger.LogException("DispatcherUnhandledException", e.Exception);
+
+        if (!_mainWindowShown || _mainWindow is null || !_mainWindow.IsVisible)
+        {
+            e.Handled = true;
+            ShowFatalStartupDialog("CloudControl encountered an unexpected UI error", e.Exception);
+            CleanupWithoutBlocking();
+            Shutdown(1);
+            return;
+        }
+
+        ShowFatalStartupDialog("CloudControl encountered an unexpected error", e.Exception);
+    }
+
+    private static void OnDomainUnhandledException(object sender, UnhandledExceptionEventArgs e)
+    {
+        if (e.ExceptionObject is Exception ex)
+        {
+            StartupLogger.LogException("AppDomainUnhandledException", ex);
+            if (e.IsTerminating)
+            {
+                ShowFatalStartupDialog("CloudControl encountered a fatal background error", ex);
+            }
+        }
+        else
+        {
+            StartupLogger.Log($"AppDomainUnhandledException: {e.ExceptionObject}");
+        }
+    }
+
+    private static void OnUnobservedTaskException(object? sender, UnobservedTaskExceptionEventArgs e)
+    {
+        StartupLogger.LogException("UnobservedTaskException", e.Exception);
+        e.SetObserved();
+    }
+
+    private static void ShowFatalStartupDialog(string heading, Exception ex)
+    {
+        try
+        {
+            MessageBox.Show(
+                $"{heading}:\n\n{ex.Message}\n\nDetails were logged to:\n{StartupLogger.DefaultLogPath}",
+                "CloudControl Error",
+                MessageBoxButton.OK,
+                MessageBoxImage.Error);
+        }
+        catch
+        {
+            // Ignore dialog errors if message loop is already tearing down.
+        }
+    }
+
+    private void OnRequestShowWindow(object? sender, EventArgs e) =>
+        BringWindowToFrontAndConfirm();
+
+    private async void OnRequestExitApplication(object? sender, EventArgs e) =>
+        await ExitApplicationAsync();
+
+    private bool BringWindowToFrontAndConfirm()
+    {
+        if (_mainWindow is null || _isExiting)
+        {
+            return false;
+        }
+
+        _mainWindow.ShowInTaskbar = true;
+
+        if (!_mainWindow.IsVisible)
+        {
+            _mainWindow.Show();
+        }
+
+        if (_mainWindow.WindowState == WindowState.Minimized)
+        {
+            _mainWindow.WindowState = WindowState.Normal;
+        }
+
+        // Toggle Topmost briefly to reliably bring the window past Windows foreground focus lock.
+        bool previousTopmost = _mainWindow.Topmost;
+        _mainWindow.Topmost = true;
+        _mainWindow.Activate();
+        _mainWindow.Topmost = previousTopmost;
+        _mainWindow.Focus();
+
+        return _mainWindow.IsVisible;
+    }
+
+    private async Task ExitApplicationAsync()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _isExiting = true;
+        DetachEventHandlers();
+        DisposeTrayResources();
+
+        if (_mainWindow is not null)
+        {
+            _mainWindow.AllowClose = true;
+            _mainWindow.Close();
+            _mainWindow = null;
+        }
+
+        if (_serviceProvider is not null)
+        {
+            ServiceProvider provider = _serviceProvider;
+            _serviceProvider = null;
+            await provider.DisposeAsync();
+        }
+
+        _singleInstanceGuard?.Dispose();
+        _singleInstanceGuard = null;
+
+        Shutdown(0);
+    }
+
+    private void CleanupWithoutBlocking()
+    {
+        if (_isExiting)
+        {
+            return;
+        }
+
+        _isExiting = true;
+        DetachEventHandlers();
+        DisposeTrayResources();
+        _mainViewModel?.Dispose();
+        _mainViewModel = null;
+
+        if (_serviceProvider is not null)
+        {
+            ServiceProvider provider = _serviceProvider;
+            _serviceProvider = null;
+            _ = Task.Run(async () =>
+            {
+                try
+                {
+                    await provider.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    StartupLogger.LogException("ServiceProviderDisposeAsync", ex);
+                }
+            });
+        }
+
+        _singleInstanceGuard?.Dispose();
+        _singleInstanceGuard = null;
+    }
+
+    private void DetachEventHandlers()
+    {
+        if (_mainViewModel is not null)
+        {
+            _mainViewModel.RequestShowWindow -= OnRequestShowWindow;
+            _mainViewModel.RequestExitApplication -= OnRequestExitApplication;
+        }
+    }
+
+    private void DisposeTrayResources()
+    {
+        if (_trayIcon is not null)
+        {
+            _trayIcon.Dispose();
+            _trayIcon = null;
+        }
+
+        if (_trayDrawingIcon is not null)
+        {
+            _trayDrawingIcon.Dispose();
+            _trayDrawingIcon = null;
+        }
+    }
 }
