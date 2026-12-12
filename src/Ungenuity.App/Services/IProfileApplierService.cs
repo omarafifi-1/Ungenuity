@@ -16,6 +16,8 @@ public sealed record ProfileApplyResult(
 
 public interface IProfileApplierService
 {
+    void SetAudioTarget(HeadsetAudioTarget audioTarget);
+
     Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,
@@ -42,5 +44,8 @@ public interface IProfileApplierService
         bool? sidetoneEnabled,
         int? sidetoneUiPercent,
         int? autoPowerOffMinutes = null,
+        bool? voicePromptsEnabled = null,
+        bool? hardwareEqEnabled = null,
+        EqProfile? hardwareEqProfile = null,
         CancellationToken cancellationToken = default);
 }

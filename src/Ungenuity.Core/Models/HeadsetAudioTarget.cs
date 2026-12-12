@@ -1,0 +1,26 @@
+namespace Ungenuity.Core.Models;
+
+public sealed record HeadsetAudioTarget(
+    string EndpointNameToken,
+    string PlaybackApoDeviceScope,
+    string CaptureApoDeviceScope,
+    string SpatialDeviceId)
+{
+    public static HeadsetAudioTarget Cloud3Wired { get; } = new(
+        EndpointNameToken: "HyperX Cloud III",
+        PlaybackApoDeviceScope: "Headphones HyperX Cloud III",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud III",
+        SpatialDeviceId: @"HyperX Cloud III\Device\Headphones\Render");
+
+    public static HeadsetAudioTarget Cloud3Wireless { get; } = new(
+        EndpointNameToken: "HyperX Cloud III Wireless",
+        PlaybackApoDeviceScope: "Headphones HyperX Cloud III Wireless",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud III Wireless",
+        SpatialDeviceId: @"HyperX Cloud III Wireless\Device\Headphones\Render");
+
+    public static HeadsetAudioTarget Cloud3SWireless { get; } = new(
+        EndpointNameToken: "HyperX Cloud III S Wireless",
+        PlaybackApoDeviceScope: "Headphones HyperX Cloud III S Wireless",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud III S Wireless",
+        SpatialDeviceId: @"HyperX Cloud III S Wireless\Device\Headphones\Render");
+}

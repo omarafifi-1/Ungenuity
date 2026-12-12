@@ -7,6 +7,7 @@
     <!-- Local Converters -->
     <conv:EqualsParameterToBoolConverter x:Key="EqualsParameterToBoolConverter" />
     <conv:PeakLevelToMeterBrushConverter x:Key="PeakLevelToMeterBrushConverter" />
+    <conv:ConnectionStateToBrushConverter x:Key="ConnectionStateToBrushConverter" />
 
     <!-- =================================================================== -->
     <!-- Core Palette & Surface Hierarchy Tokens                             -->

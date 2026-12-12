@@ -9,4 +9,6 @@ public sealed record UserProfile(
     string? HeSuViWavPath = null,
     bool? SidetoneEnabled = null,
     int? SidetoneLevelPercent = null,
-    int? AutoPowerOffMinutes = null);
+    int? AutoPowerOffMinutes = null,
+    bool? VoicePromptsEnabled = null,
+    bool? HardwareEqEnabled = null);

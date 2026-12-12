@@ -1,3 +1,5 @@
+using Ungenuity.Core.Models;
+
 namespace Ungenuity.Core.Interfaces;
 
 public interface IBatteryMonitor
@@ -6,4 +8,5 @@ public interface IBatteryMonitor
     Task<bool> IsChargingAsync(CancellationToken cancellationToken = default);
 
     event EventHandler<int>? BatteryLevelChanged;
+    event EventHandler<BatteryStatus>? BatteryStatusChanged;
 }

@@ -10,4 +10,6 @@ public enum HeadsetCapabilities
     AutoPowerOff = 1 << 3,
     HardwareEq = 1 << 4,
     VoicePrompts = 1 << 5,
+    HardwareMicMuteEvents = 1 << 6,
+    Experimental = 1 << 7,
 }

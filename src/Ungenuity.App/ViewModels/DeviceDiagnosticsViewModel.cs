@@ -21,11 +21,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly IProfileApplierService _profileApplier;
     private readonly IDispatcherService _dispatcher;
     private readonly IFileDialogService? _fileDialogService;
+    private readonly IHidTraceLogger? _hidTraceLogger;
     private readonly TimeSpan _sidetoneDebounceDelay;
     private readonly Lock _debounceGate = new();
 
     private IHeadsetDriver? _activeDriver;
     private CancellationTokenSource? _sidetoneDebounceCts;
+    private CancellationTokenSource? _autoPowerOffDebounceCts;
     private bool _suppressHardwareWrites;
     private bool _suppressStartupWrites;
     private bool _disposed;
@@ -37,7 +39,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IProfileApplierService profileApplier,
         IDispatcherService dispatcher,
         TimeSpan? sidetoneDebounceDelay = null,
-        IFileDialogService? fileDialogService = null)
+        IFileDialogService? fileDialogService = null,
+        IHidTraceLogger? hidTraceLogger = null)
     {
         _prerequisitesChecker = prerequisitesChecker ?? throw new ArgumentNullException(nameof(prerequisitesChecker));
         _dspConfigWriter = dspConfigWriter ?? throw new ArgumentNullException(nameof(dspConfigWriter));
@@ -45,11 +48,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _fileDialogService = fileDialogService;
+        _hidTraceLogger = hidTraceLogger;
         _sidetoneDebounceDelay = sidetoneDebounceDelay ?? DefaultSidetoneDebounceDelay;
 
         DiagnosticWarnings = [];
         DeviceDisplayName = "No Headset";
         SidetoneUiPercent = 50;
+        HidTraceLoggingEnabled = _hidTraceLogger?.IsEnabled ?? false;
 
         _suppressStartupWrites = true;
         try
@@ -66,10 +71,24 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     public Func<Task>? ReconnectRequested { get; set; }
 
+    public Func<EqProfile?>? ActiveEqProfileProvider { get; set; }
+
+    public Func<Task>? HardwareEqStateAppliedCallback { get; set; }
+
+    public bool HasExplicitHardwareEqSelection { get; private set; }
+
+    public string HidTraceLogPathDisplay => _hidTraceLogger?.LogFilePath ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Ungenuity",
+        "hid-trace.log");
+
     public ObservableCollection<string> DiagnosticWarnings { get; }
 
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
+
+    [ObservableProperty]
+    public partial HeadsetConnectionState ConnectionState { get; set; } = HeadsetConnectionState.Disconnected;
 
     [ObservableProperty]
     public partial string DeviceDisplayName { get; set; }
@@ -90,10 +109,25 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public partial bool IsCharging { get; set; }
 
     [ObservableProperty]
+    public partial bool HasBatteryReading { get; set; }
+
+    [ObservableProperty]
     public partial int AutoPowerOffMinutes { get; set; }
 
     [ObservableProperty]
+    public partial bool VoicePromptsEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool HardwareEqEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool IsHardwareMicMuted { get; set; }
+
+    [ObservableProperty]
     public partial bool LaunchOnWindowsStartup { get; set; }
+
+    [ObservableProperty]
+    public partial bool HidTraceLoggingEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool IsEqualizerApoInstalled { get; set; }
@@ -123,26 +157,133 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool SupportsAutoPowerOff => Capabilities.HasFlag(HeadsetCapabilities.AutoPowerOff);
     public bool SupportsHardwareEq => Capabilities.HasFlag(HeadsetCapabilities.HardwareEq);
     public bool SupportsVoicePrompts => Capabilities.HasFlag(HeadsetCapabilities.VoicePrompts);
+    public bool SupportsHardwareMicMuteEvents => Capabilities.HasFlag(HeadsetCapabilities.HardwareMicMuteEvents);
+    public bool IsExperimentalDriver => Capabilities.HasFlag(HeadsetCapabilities.Experimental);
+    public bool IsStandby => ConnectionState == HeadsetConnectionState.Standby;
+    public bool IsDisconnected => ConnectionState == HeadsetConnectionState.Disconnected;
+    public bool ShowDisconnectedNotice => IsDisconnected;
+    public bool ShowStandbyNotice => IsStandby;
+    public bool ShowHeaderBatteryOrStandbyPill => IsStandby || (SupportsBatteryStatus && IsConnected);
+    public bool ShowHeaderChargingIcon => !IsStandby && SupportsBatteryStatus && IsConnected && IsCharging;
+    public bool ShowHeaderBatteryIcon => !IsStandby && SupportsBatteryStatus && IsConnected && !IsCharging;
     public bool ShowAddIncludesButton => !HasMasterConfigIncludes;
 
-    public string ConnectionStatusLabel => IsConnected ? "Connected" : "Disconnected";
+    public string ConnectionStatusLabel => ConnectionState switch
+    {
+        HeadsetConnectionState.Connected => "Connected",
+        HeadsetConnectionState.Standby => "Standby",
+        _ => "Disconnected",
+    };
+
+    public string HeaderBatteryOrStandbyLabel => IsStandby
+        ? "Standby"
+        : HasBatteryReading
+            ? $"{BatteryPercent}%"
+            : "--%";
+
+    public string HeaderBatteryOrStandbyToolTip => IsStandby
+        ? "Wireless headset is in standby (powered off or asleep)."
+        : BatteryStatusDisplay;
+
+    public string BatteryStatusDisplay => ConnectionState switch
+    {
+        HeadsetConnectionState.Standby => "Standby",
+        HeadsetConnectionState.Disconnected => "Disconnected",
+        _ when !HasBatteryReading => "Reading...",
+        _ when IsCharging => $"{BatteryPercent}% · Charging",
+        _ => $"{BatteryPercent}%",
+    };
+
+    public string AutoPowerOffDisplay => AutoPowerOffMinutes <= 0
+        ? "Never"
+        : $"{AutoPowerOffMinutes} min";
 
     public string SidetoneDbDisplay => SidetoneCurveMapper.FormatDbFromUiPercent(SidetoneUiPercent);
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
+        bool driverChanged = !ReferenceEquals(_activeDriver, driver);
         _activeDriver = driver;
         if (driver is null)
         {
+            HasExplicitHardwareEqSelection = false;
+            ConnectionState = HeadsetConnectionState.Disconnected;
             IsConnected = false;
             DeviceDisplayName = "No Headset";
             Capabilities = HeadsetCapabilities.None;
+            HasBatteryReading = false;
+            BatteryPercent = 0;
+            IsCharging = false;
+            IsHardwareMicMuted = false;
             return;
         }
 
-        IsConnected = driver.IsConnected;
+        if (driverChanged)
+        {
+            HasExplicitHardwareEqSelection = false;
+        }
+
+        ConnectionState = driver.ConnectionState;
+        IsConnected = driver.ConnectionState == HeadsetConnectionState.Connected;
         DeviceDisplayName = driver.DisplayName;
         Capabilities = driver.Capabilities;
+
+        if (!IsConnected)
+        {
+            HasBatteryReading = false;
+            BatteryPercent = 0;
+            IsCharging = false;
+            IsHardwareMicMuted = false;
+        }
+    }
+
+    public void UpdateBatteryState(int percent, bool isCharging)
+    {
+        BatteryPercent = Math.Clamp(percent, 0, 100);
+        IsCharging = isCharging;
+        HasBatteryReading = true;
+    }
+
+    public void UpdateBatteryLevel(int percent)
+    {
+        BatteryPercent = Math.Clamp(percent, 0, 100);
+        HasBatteryReading = true;
+    }
+
+    public void UpdateHardwareMicMuteState(bool muted)
+    {
+        IsHardwareMicMuted = muted;
+    }
+
+    public void ApplyHardwareTelemetrySilently(
+        int? autoPowerOffMinutes = null,
+        bool? voicePromptsEnabled = null,
+        bool? hardwareEqEnabled = null)
+    {
+        CancelPendingAutoPowerOffDebounce();
+
+        _suppressHardwareWrites = true;
+        try
+        {
+            if (autoPowerOffMinutes.HasValue)
+            {
+                AutoPowerOffMinutes = Math.Clamp(autoPowerOffMinutes.Value, 0, 60);
+            }
+
+            if (voicePromptsEnabled.HasValue)
+            {
+                VoicePromptsEnabled = voicePromptsEnabled.Value;
+            }
+
+            if (hardwareEqEnabled.HasValue)
+            {
+                HardwareEqEnabled = hardwareEqEnabled.Value;
+            }
+        }
+        finally
+        {
+            _suppressHardwareWrites = false;
+        }
     }
 
     public void LoadFromProfile(UserProfile profile)
@@ -150,6 +291,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         ArgumentNullException.ThrowIfNull(profile);
 
         CancelPendingSidetoneDebounce();
+        CancelPendingAutoPowerOffDebounce();
 
         _suppressHardwareWrites = true;
         try
@@ -166,7 +308,23 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
             if (profile.AutoPowerOffMinutes.HasValue)
             {
-                AutoPowerOffMinutes = Math.Max(0, profile.AutoPowerOffMinutes.Value);
+                AutoPowerOffMinutes = Math.Clamp(profile.AutoPowerOffMinutes.Value, 0, 60);
+            }
+
+            if (profile.VoicePromptsEnabled.HasValue)
+            {
+                VoicePromptsEnabled = profile.VoicePromptsEnabled.Value;
+            }
+
+            if (profile.HardwareEqEnabled.HasValue)
+            {
+                HardwareEqEnabled = profile.HardwareEqEnabled.Value;
+                HasExplicitHardwareEqSelection = true;
+            }
+            else
+            {
+                HardwareEqEnabled = false;
+                HasExplicitHardwareEqSelection = false;
             }
         }
         finally
@@ -245,6 +403,23 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     }
 
     [RelayCommand]
+    private void SetAutoPowerOffPreset(object? parameter)
+    {
+        int? parsed = parameter switch
+        {
+            int i => i,
+            double d => (int)Math.Round(d),
+            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int result) => result,
+            _ => null,
+        };
+
+        if (parsed.HasValue)
+        {
+            AutoPowerOffMinutes = Math.Clamp(parsed.Value, 0, 60);
+        }
+    }
+
+    [RelayCommand]
     private void BrowseSoundVolumeView()
     {
         if (_fileDialogService is null)
@@ -292,7 +467,32 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     }
 
     partial void OnIsConnectedChanged(bool value) =>
-        OnPropertyChanged(nameof(ConnectionStatusLabel));
+        NotifyConnectionAndBatteryPresentation();
+
+    partial void OnConnectionStateChanged(HeadsetConnectionState value) =>
+        NotifyConnectionAndBatteryPresentation();
+
+    partial void OnBatteryPercentChanged(int value)
+    {
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
+        OnPropertyChanged(nameof(BatteryStatusDisplay));
+    }
+
+    partial void OnIsChargingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowHeaderChargingIcon));
+        OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
+        OnPropertyChanged(nameof(BatteryStatusDisplay));
+    }
+
+    partial void OnHasBatteryReadingChanged(bool value)
+    {
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
+        OnPropertyChanged(nameof(BatteryStatusDisplay));
+    }
 
     partial void OnCapabilitiesChanged(HeadsetCapabilities value)
     {
@@ -303,6 +503,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(SupportsAutoPowerOff));
         OnPropertyChanged(nameof(SupportsHardwareEq));
         OnPropertyChanged(nameof(SupportsVoicePrompts));
+        OnPropertyChanged(nameof(SupportsHardwareMicMuteEvents));
+        OnPropertyChanged(nameof(IsExperimentalDriver));
+        NotifyConnectionAndBatteryPresentation();
     }
 
     partial void OnHasMasterConfigIncludesChanged(bool value) =>
@@ -340,12 +543,50 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     partial void OnAutoPowerOffMinutesChanged(int value)
     {
+        int clamped = Math.Clamp(value, 0, 60);
+        if (clamped != value)
+        {
+            AutoPowerOffMinutes = clamped;
+            return;
+        }
+
+        OnPropertyChanged(nameof(AutoPowerOffDisplay));
+
         if (_suppressHardwareWrites)
         {
             return;
         }
 
-        _ = ApplyAutoPowerOffNowAsync(value);
+        ScheduleDebouncedAutoPowerOffApply();
+    }
+
+    partial void OnVoicePromptsEnabledChanged(bool value)
+    {
+        if (_suppressHardwareWrites)
+        {
+            return;
+        }
+
+        _ = ApplyVoicePromptsNowAsync(value);
+    }
+
+    partial void OnHardwareEqEnabledChanged(bool value)
+    {
+        if (_suppressHardwareWrites)
+        {
+            return;
+        }
+
+        HasExplicitHardwareEqSelection = true;
+        _ = ApplyHardwareEqNowAsync(value);
+    }
+
+    partial void OnHidTraceLoggingEnabledChanged(bool value)
+    {
+        if (_hidTraceLogger is not null)
+        {
+            _hidTraceLogger.IsEnabled = value;
+        }
     }
 
     partial void OnLaunchOnWindowsStartupChanged(bool value)
@@ -427,7 +668,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                 SupportsSidetoneToggle ? SidetoneEnabled : null,
                 SupportsSidetoneLevel ? SidetoneUiPercent : null,
                 autoPowerOffMinutes: null,
-                cancellationToken)
+                cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.Succeeded)
@@ -439,14 +680,15 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    private async Task ApplyAutoPowerOffNowAsync(int minutes)
+    private async Task ApplyAutoPowerOffNowAsync(int minutes, CancellationToken cancellationToken = default)
     {
         HardwareApplyResult result = await _profileApplier
             .ApplyHardwareStateAsync(
                 _activeDriver,
                 sidetoneEnabled: null,
                 sidetoneUiPercent: null,
-                autoPowerOffMinutes: minutes)
+                autoPowerOffMinutes: minutes,
+                cancellationToken: cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.Succeeded)
@@ -455,6 +697,95 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                 "Headset Hardware Error",
                 result.ErrorMessage ?? "Failed to update auto power-off timer.",
                 true));
+        }
+    }
+
+    private async Task ApplyVoicePromptsNowAsync(bool enabled)
+    {
+        HardwareApplyResult result = await _profileApplier
+            .ApplyHardwareStateAsync(
+                _activeDriver,
+                sidetoneEnabled: null,
+                sidetoneUiPercent: null,
+                autoPowerOffMinutes: null,
+                voicePromptsEnabled: enabled)
+            .ConfigureAwait(false);
+
+        if (!result.Succeeded)
+        {
+            _dispatcher.Invoke(() => StatusReporter?.Invoke(
+                "Headset Hardware Error",
+                result.ErrorMessage ?? "Failed to update voice prompts setting.",
+                true));
+        }
+    }
+
+    private async Task ApplyHardwareEqNowAsync(bool enabled)
+    {
+        EqProfile? eqProfile = enabled ? ActiveEqProfileProvider?.Invoke() : null;
+        HardwareApplyResult result = await _profileApplier
+            .ApplyHardwareStateAsync(
+                _activeDriver,
+                sidetoneEnabled: null,
+                sidetoneUiPercent: null,
+                autoPowerOffMinutes: null,
+                voicePromptsEnabled: null,
+                hardwareEqEnabled: enabled,
+                hardwareEqProfile: eqProfile)
+            .ConfigureAwait(false);
+
+        if (!result.Succeeded)
+        {
+            _dispatcher.Invoke(() => StatusReporter?.Invoke(
+                "Headset Hardware Error",
+                result.ErrorMessage ?? "Failed to update on-device hardware EQ setting.",
+                true));
+        }
+
+        if (HardwareEqStateAppliedCallback is not null)
+        {
+            await HardwareEqStateAppliedCallback().ConfigureAwait(false);
+        }
+    }
+
+    private void ScheduleDebouncedAutoPowerOffApply()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        CancellationTokenSource cts;
+        lock (_debounceGate)
+        {
+            _autoPowerOffDebounceCts?.Cancel();
+            _autoPowerOffDebounceCts?.Dispose();
+            _autoPowerOffDebounceCts = new CancellationTokenSource();
+            cts = _autoPowerOffDebounceCts;
+        }
+
+        _ = DebouncedAutoPowerOffApplyAsync(cts.Token);
+    }
+
+    private async Task DebouncedAutoPowerOffApplyAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            if (_sidetoneDebounceDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(_sidetoneDebounceDelay, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (cancellationToken.IsCancellationRequested || _disposed)
+            {
+                return;
+            }
+
+            await ApplyAutoPowerOffNowAsync(AutoPowerOffMinutes, cancellationToken).ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer slider movement.
         }
     }
 
@@ -468,6 +799,31 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
+    private void CancelPendingAutoPowerOffDebounce()
+    {
+        lock (_debounceGate)
+        {
+            _autoPowerOffDebounceCts?.Cancel();
+            _autoPowerOffDebounceCts?.Dispose();
+            _autoPowerOffDebounceCts = null;
+        }
+    }
+
+    private void NotifyConnectionAndBatteryPresentation()
+    {
+        OnPropertyChanged(nameof(ConnectionStatusLabel));
+        OnPropertyChanged(nameof(IsStandby));
+        OnPropertyChanged(nameof(IsDisconnected));
+        OnPropertyChanged(nameof(ShowDisconnectedNotice));
+        OnPropertyChanged(nameof(ShowStandbyNotice));
+        OnPropertyChanged(nameof(ShowHeaderBatteryOrStandbyPill));
+        OnPropertyChanged(nameof(ShowHeaderChargingIcon));
+        OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
+        OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
+        OnPropertyChanged(nameof(BatteryStatusDisplay));
+    }
+
     public void Dispose()
     {
         if (_disposed)
@@ -477,5 +833,6 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
         _disposed = true;
         CancelPendingSidetoneDebounce();
+        CancelPendingAutoPowerOffDebounce();
     }
 }

@@ -16,17 +16,16 @@ namespace Ungenuity.Tests;
 
 public sealed class UiLayoutAndThemeTests
 {
+    private static readonly Lazy<System.Windows.Threading.Dispatcher> SharedStaDispatcher = new(CreateStaDispatcher);
+
     [Fact]
     public void MainWindow_AndAllFourPages_RenderWithScrollbarAndNonBlackText()
     {
-        Exception? threadEx = null;
         string diagnostics = string.Empty;
 
-        var staThread = new Thread(() =>
+        RunOnStaThread(() =>
         {
-            try
-            {
-                EnsureWpfApplicationWithUngenuityTheme();
+            EnsureWpfApplicationWithUngenuityTheme();
 
                 var driver = new StubHeadsetDriver();
                 var store = new StubProfileStore();
@@ -153,27 +152,203 @@ public sealed class UiLayoutAndThemeTests
                         var page = (UserControl)presenter.Content;
                         AssertNoPureBlackTextOrIcons(page, pageType.Name);
 
+                        if (pageType == typeof(HeadsetSidetonePage))
+                        {
+                            Assert.Empty(FindVisibleTextBlocks(page, "Wireless Battery Status"));
+                            Assert.Empty(FindVisibleTextBlocks(page, "Auto Power-Off Timer"));
+                            Assert.Empty(FindVisibleTextBlocks(page, "Voice Prompts"));
+                            Assert.Empty(FindVisibleTextBlocks(page, "On-Device Hardware EQ"));
+                        }
+
+                        if (pageType == typeof(MicrophonePage))
+                        {
+                            Assert.Empty(FindVisibleTextBlocks(page, "Hardware Muted"));
+                        }
+
                         sb.AppendLine($"{w}x{h} {pageType.Name}: Viewport={scrollViewer.ViewportHeight:F1}, Extent={scrollViewer.ExtentHeight:F1}, Scrollable={scrollViewer.ScrollableHeight:F1}, VBar={scrollViewer.ComputedVerticalScrollBarVisibility}");
                     }
+
+                    Assert.Empty(FindVisibleTextBlocks(headerEl, "BETA"));
+                    Assert.Empty(FindVisibleTextBlocks(headerEl, "Standby"));
                 }
 
                 diagnostics = sb.ToString();
                 window.AllowClose = true;
                 window.Close();
+        }, () => diagnostics);
+    }
+
+    [Fact]
+    public void MainWindow_AndWirelessHeadsetPage_RenderCompactHeaderAndCapabilityCardsAcrossStandbyAndConnected()
+    {
+        string diagnostics = string.Empty;
+
+        RunOnStaThread(() =>
+        {
+            EnsureWpfApplicationWithUngenuityTheme();
+
+                var driver = new StubWirelessDriver
+                {
+                    DisplayName = "HyperX Cloud III S Wireless",
+                    ConnectionState = HeadsetConnectionState.Standby,
+                };
+                var store = new StubProfileStore();
+                var endpoints = new StubAudioEndpointService();
+                var dsp = new StubDspWriter();
+                var spatial = new StubSpatialService();
+                var applier = new ProfileApplierService(dsp, spatial);
+                var dispatcher = new StubDispatcherService();
+                var prereqs = new StubPrerequisitesChecker();
+                var startup = new StubStartupService();
+                var timer = new StubPeakMeterTimer();
+
+                var audioEq = new AudioEqViewModel(endpoints, applier, dispatcher, TimeSpan.Zero);
+                var spatialVm = new SpatialAudioViewModel(new StubFileDialogService());
+                var micVm = new MicrophoneViewModel(endpoints, applier, dispatcher, timer, TimeSpan.Zero);
+                var diagVm = new DeviceDiagnosticsViewModel(prereqs, dsp, startup, applier, dispatcher, TimeSpan.Zero);
+                using var mainVm = new MainViewModel(driver, store, endpoints, applier, dispatcher, audioEq, spatialVm, micVm, diagVm);
+                mainVm.InitializeAsync().GetAwaiter().GetResult();
+
+                var pages = new Dictionary<Type, UserControl>
+                {
+                    [typeof(SoundEqPage)] = new SoundEqPage(mainVm),
+                    [typeof(MicrophonePage)] = new MicrophonePage(mainVm),
+                    [typeof(HeadsetSidetonePage)] = new HeadsetSidetonePage(mainVm),
+                    [typeof(SettingsSetupPage)] = new SettingsSetupPage(mainVm),
+                };
+
+                var sp = new StubServiceProvider(pages);
+                var window = new MainWindow(mainVm, sp)
+                {
+                    Width = 1060,
+                    Height = 700,
+                    WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -32000,
+                    Top = -32000,
+                    ShowInTaskbar = false,
+                };
+
+                window.Show();
+                PumpDispatcher();
+
+                var nav = (NavigationView)window.FindName("RootNavigation");
+                var presenter = FindVisualChild<NavigationViewContentPresenter>(nav);
+                Assert.NotNull(presenter);
+
+                foreach (HeadsetConnectionState state in new[] { HeadsetConnectionState.Standby, HeadsetConnectionState.Connected })
+                {
+                    driver.SetState(state, batteryPercent: 87, isCharging: true, hwMicMuted: true);
+                    PumpDispatcher();
+
+                    foreach ((double w, double h) in new[] { (1060.0, 700.0), (960.0, 640.0) })
+                    {
+                        window.Width = w;
+                        window.Height = h;
+                        PumpDispatcher();
+
+                        var titleBar = FindVisualChild<TitleBar>(window);
+                        Assert.NotNull(titleBar);
+                        var headerEl = titleBar.Header as FrameworkElement;
+                        var trailingEl = titleBar.TrailingContent as FrameworkElement;
+                        Assert.NotNull(headerEl);
+                        Assert.NotNull(trailingEl);
+                        Point hdrRight = headerEl.TranslatePoint(new Point(headerEl.ActualWidth, 0), titleBar);
+                        Point trlLeft = trailingEl.TranslatePoint(new Point(0, 0), titleBar);
+                        double middleGap = trlLeft.X - hdrRight.X;
+                        double minExpectedGap = w >= 1060.0 ? 130.0 : 40.0;
+                        Assert.True(middleGap >= minExpectedGap, $"Wireless TitleBar drag gap too small ({state}) at {w}x{h}: {middleGap:F1}px (expected >= {minExpectedGap})");
+
+                        Assert.NotEmpty(FindVisibleTextBlocks(headerEl, "BETA"));
+                        string expectedHeaderPill = state == HeadsetConnectionState.Standby ? "Standby" : "87%";
+                        Assert.NotEmpty(FindVisibleTextBlocks(headerEl, expectedHeaderPill));
+
+                        nav.Navigate(typeof(HeadsetSidetonePage));
+                        PumpDispatcher();
+                        var headsetPage = (UserControl)presenter.Content;
+                        AssertNoPureBlackTextOrIcons(headsetPage, $"Wireless HeadsetSidetonePage ({state}) {w}x{h}");
+                        Assert.NotEmpty(FindVisibleTextBlocks(headsetPage, "Wireless Battery Status"));
+                        Assert.NotEmpty(FindVisibleTextBlocks(headsetPage, "Auto Power-Off Timer"));
+                        Assert.NotEmpty(FindVisibleTextBlocks(headsetPage, "Voice Prompts"));
+                        Assert.NotEmpty(FindVisibleTextBlocks(headsetPage, "On-Device Hardware EQ"));
+
+                        nav.Navigate(typeof(MicrophonePage));
+                        PumpDispatcher();
+                        var micPage = (UserControl)presenter.Content;
+                        AssertNoPureBlackTextOrIcons(micPage, $"Wireless MicrophonePage ({state}) {w}x{h}");
+
+                        diagnostics += $"{state} {w}x{h}: middleGap={middleGap:F1}px\n";
+                    }
+                }
+
+                window.AllowClose = true;
+                window.Close();
+        }, () => diagnostics);
+    }
+
+    private static void RunOnStaThread(Action action, Func<string> getDiagnostics)
+    {
+        Exception? threadEx = null;
+        var done = new ManualResetEventSlim(false);
+        SharedStaDispatcher.Value.BeginInvoke(() =>
+        {
+            try
+            {
+                action();
             }
             catch (Exception ex)
             {
                 threadEx = ex;
             }
+            finally
+            {
+                done.Set();
+            }
         });
 
-        staThread.SetApartmentState(ApartmentState.STA);
-        staThread.Start();
-        Assert.True(staThread.Join(TimeSpan.FromSeconds(15)), "STA UI test timed out.");
+        Assert.True(done.Wait(TimeSpan.FromSeconds(20)), "STA UI test timed out.");
         if (threadEx is not null)
         {
-            throw new InvalidOperationException($"STA UI test failed:\n{diagnostics}", threadEx);
+            throw new InvalidOperationException($"STA UI test failed:\n{getDiagnostics()}", threadEx);
         }
+    }
+
+    private static System.Windows.Threading.Dispatcher CreateStaDispatcher()
+    {
+        System.Windows.Threading.Dispatcher? dispatcher = null;
+        var ready = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            dispatcher = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            ready.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        })
+        {
+            IsBackground = true,
+        };
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        ready.Wait();
+        return dispatcher!;
+    }
+
+    private static IEnumerable<System.Windows.Controls.TextBlock> FindVisibleTextBlocks(DependencyObject root, string exactText) =>
+        FindVisualChildren<System.Windows.Controls.TextBlock>(root)
+            .Where(tb => string.Equals(tb.Text, exactText, StringComparison.Ordinal) && IsEffectivelyVisible(tb));
+
+    private static bool IsEffectivelyVisible(DependencyObject element)
+    {
+        DependencyObject? current = element;
+        while (current is not null)
+        {
+            if (current is UIElement ui && ui.Visibility != Visibility.Visible)
+            {
+                return false;
+            }
+
+            current = VisualTreeHelper.GetParent(current);
+        }
+
+        return true;
     }
 
     private static void AssertNoPureBlackTextOrIcons(DependencyObject root, string scope)
@@ -314,6 +489,7 @@ public sealed class UiLayoutAndThemeTests
         public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
         public event EventHandler? EndpointsChanged;
 #pragma warning restore CS0067
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) { }
         public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken ct = default) =>
             Task.FromResult<IReadOnlyList<AudioEndpointInfo>>([new("pb", "Headphones (HyperX Cloud III)", true)]);
         public Task<IReadOnlyList<AudioEndpointInfo>> GetCaptureEndpointsAsync(CancellationToken ct = default) =>
@@ -344,6 +520,7 @@ public sealed class UiLayoutAndThemeTests
 
     private sealed class StubDspWriter : IDspConfigWriter
     {
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) { }
         public void EnsureMasterConfigIncludes() { }
         public Task ApplyEqAsync(EqProfile eq, CancellationToken ct = default) => Task.CompletedTask;
         public Task ApplyPlaybackAsync(EqProfile eq, SpatialMode spatial = SpatialMode.Off, string? wav = null, CancellationToken ct = default) => Task.CompletedTask;
@@ -353,6 +530,7 @@ public sealed class UiLayoutAndThemeTests
 
     private sealed class StubSpatialService : ISpatialAudioService
     {
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) { }
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken ct = default) => Task.FromResult(SpatialMode.Off);
         public Task<SpatialSwitchResult> SetModeAsync(SpatialMode mode, CancellationToken ct = default) =>
             Task.FromResult(new SpatialSwitchResult(true, mode, ExitCode: 0));
@@ -364,9 +542,12 @@ public sealed class UiLayoutAndThemeTests
     {
         public string DisplayName => "HyperX Cloud III Wired";
         public HeadsetCapabilities Capabilities => HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState => HeadsetConnectionState.Connected;
         public bool IsConnected => true;
 #pragma warning disable CS0067
         public event EventHandler<bool>? ConnectionChanged;
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
 #pragma warning restore CS0067
         public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
         public Task DisconnectAsync(CancellationToken ct = default) => Task.CompletedTask;
@@ -374,6 +555,77 @@ public sealed class UiLayoutAndThemeTests
         public Task SetSidetoneEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
         public Task<int> GetSidetoneLevelAsync(CancellationToken ct = default) => Task.FromResult(50);
         public Task SetSidetoneLevelAsync(int level, CancellationToken ct = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class StubWirelessDriver
+        : IHeadsetDriver,
+          ISidetoneControl,
+          IBatteryMonitor,
+          IAutoPowerOffControl,
+          IVoicePromptControl,
+          IHardwareMicMuteMonitor,
+          IHardwareEqControl
+    {
+        public string DisplayName { get; set; } = "HyperX Cloud III S Wireless";
+        public HeadsetCapabilities Capabilities =>
+            HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.SidetoneLevel |
+            HeadsetCapabilities.BatteryStatus |
+            HeadsetCapabilities.AutoPowerOff |
+            HeadsetCapabilities.VoicePrompts |
+            HeadsetCapabilities.HardwareEq |
+            HeadsetCapabilities.HardwareMicMuteEvents |
+            HeadsetCapabilities.Experimental;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState { get; set; } = HeadsetConnectionState.Standby;
+        public bool IsConnected => ConnectionState == HeadsetConnectionState.Connected;
+        public bool? IsHardwareMicMuted { get; private set; }
+        private int _batteryPercent = 87;
+        private bool _charging = true;
+
+        public event EventHandler<bool>? ConnectionChanged;
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
+#pragma warning disable CS0067
+        public event EventHandler<int>? BatteryLevelChanged;
+#pragma warning restore CS0067
+        public event EventHandler<BatteryStatus>? BatteryStatusChanged;
+        public event EventHandler<bool>? HardwareMicMuteChanged;
+
+        public void SetState(HeadsetConnectionState state, int batteryPercent, bool isCharging, bool hwMicMuted)
+        {
+            _batteryPercent = batteryPercent;
+            _charging = isCharging;
+            IsHardwareMicMuted = state == HeadsetConnectionState.Connected ? hwMicMuted : null;
+            bool prevConnected = IsConnected;
+            ConnectionState = state;
+            if (prevConnected != IsConnected)
+            {
+                ConnectionChanged?.Invoke(this, IsConnected);
+            }
+            ConnectionStateChanged?.Invoke(this, state);
+            if (state == HeadsetConnectionState.Connected)
+            {
+                BatteryStatusChanged?.Invoke(this, new BatteryStatus(batteryPercent, isCharging));
+                HardwareMicMuteChanged?.Invoke(this, hwMicMuted);
+            }
+        }
+
+        public Task ConnectAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task DisconnectAsync(CancellationToken ct = default) => Task.CompletedTask;
+        public Task<bool> GetSidetoneEnabledAsync(CancellationToken ct = default) => Task.FromResult(false);
+        public Task SetSidetoneEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<int> GetSidetoneLevelAsync(CancellationToken ct = default) => Task.FromResult(50);
+        public Task SetSidetoneLevelAsync(int level, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<int> GetBatteryPercentAsync(CancellationToken ct = default) => Task.FromResult(_batteryPercent);
+        public Task<bool> IsChargingAsync(CancellationToken ct = default) => Task.FromResult(_charging);
+        public Task<int> GetAutoPowerOffMinutesAsync(CancellationToken ct = default) => Task.FromResult(20);
+        public Task SetAutoPowerOffMinutesAsync(int minutes, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<bool> GetVoicePromptsEnabledAsync(CancellationToken ct = default) => Task.FromResult(true);
+        public Task SetVoicePromptsEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
+        public Task<bool?> GetHardwareEqEnabledAsync(CancellationToken ct = default) => Task.FromResult<bool?>(false);
+        public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
+        public Task ApplyHardwareEqAsync(EqProfile eqProfile, CancellationToken ct = default) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 }

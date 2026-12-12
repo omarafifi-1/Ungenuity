@@ -1,5 +1,6 @@
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
 using Ungenuity.Hardware.Hid.Protocols;
 using Ungenuity.Hardware.Hid.Transport;
 
@@ -44,9 +45,17 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
 
     public HeadsetCapabilities Capabilities => SupportedCapabilities;
 
+    public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+
+    public HeadsetConnectionState ConnectionState => IsConnected
+        ? HeadsetConnectionState.Connected
+        : HeadsetConnectionState.Disconnected;
+
     public bool IsConnected => Volatile.Read(ref _isConnected);
 
     public event EventHandler<bool>? ConnectionChanged;
+
+    public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
 
     public async Task ConnectAsync(CancellationToken cancellationToken = default)
     {
@@ -485,6 +494,9 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
         if (newState.HasValue)
         {
             ConnectionChanged?.Invoke(this, newState.Value);
+            ConnectionStateChanged?.Invoke(
+                this,
+                newState.Value ? HeadsetConnectionState.Connected : HeadsetConnectionState.Disconnected);
         }
     }
 }

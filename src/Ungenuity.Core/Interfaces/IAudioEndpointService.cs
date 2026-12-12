@@ -7,6 +7,8 @@ public interface IAudioEndpointService : IDisposable
     event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
     event EventHandler? EndpointsChanged;
 
+    void SetAudioTarget(HeadsetAudioTarget audioTarget);
+
     Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default);
     Task<IReadOnlyList<AudioEndpointInfo>> GetCaptureEndpointsAsync(CancellationToken cancellationToken = default);
     Task<AudioEndpointInfo?> FindHeadsetPlaybackEndpointAsync(CancellationToken cancellationToken = default);
