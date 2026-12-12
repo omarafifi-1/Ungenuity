@@ -11,7 +11,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
     private static readonly TimeSpan PeakPollTimeout = TimeSpan.FromMilliseconds(150);
 
     private readonly MtaComDispatcher _mtaDispatcher = new();
-    private readonly string _headsetNameToken;
+    private string _headsetNameToken;
 
     private MMDeviceEnumerator? _enumerator;
     private NotificationClient? _notificationClient;
@@ -28,10 +28,26 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         _headsetNameToken = headsetNameToken.Trim();
     }
 
+    public string HeadsetNameToken => Volatile.Read(ref _headsetNameToken);
+
     private bool IsDisposed => Volatile.Read(ref _disposedFlag) != 0;
 
     public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
     public event EventHandler? EndpointsChanged;
+
+    public void SetAudioTarget(HeadsetAudioTarget audioTarget)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        ArgumentNullException.ThrowIfNull(audioTarget);
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioTarget.EndpointNameToken);
+
+        Volatile.Write(ref _headsetNameToken, audioTarget.EndpointNameToken.Trim());
+
+        if (_initialized && !IsDisposed)
+        {
+            ScheduleRefreshFromNotification();
+        }
+    }
 
     public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default)
     {
@@ -52,7 +68,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         var endpoints = await GetPlaybackEndpointsAsync(cancellationToken).ConfigureAwait(false);
         return HeadsetEndpointMatcher.FindBestMatch(
             endpoints,
-            _headsetNameToken,
+            Volatile.Read(ref _headsetNameToken),
             HeadsetEndpointMatcher.PlaybackConnectorToken);
     }
 
@@ -61,7 +77,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         var endpoints = await GetCaptureEndpointsAsync(cancellationToken).ConfigureAwait(false);
         return HeadsetEndpointMatcher.FindBestMatch(
             endpoints,
-            _headsetNameToken,
+            Volatile.Read(ref _headsetNameToken),
             HeadsetEndpointMatcher.CaptureConnectorToken);
     }
 
@@ -288,7 +304,10 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
     {
         MMDeviceEnumerator enumerator = EnsureInitializedOnMta();
         IReadOnlyList<AudioEndpointInfo> endpoints = EnumerateEndpointsOnMta(flow);
-        AudioEndpointInfo? match = HeadsetEndpointMatcher.FindBestMatch(endpoints, _headsetNameToken, connectorToken);
+        AudioEndpointInfo? match = HeadsetEndpointMatcher.FindBestMatch(
+            endpoints,
+            Volatile.Read(ref _headsetNameToken),
+            connectorToken);
 
         if (match is null)
         {

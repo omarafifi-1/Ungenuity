@@ -155,6 +155,30 @@ public sealed class SpatialAudioServiceTests
         Assert.Contains("timed out", timeoutResult.ErrorMessage, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task SetAudioTarget_UpdatesSpatialDeviceIdDynamically()
+    {
+        string exePath = @"C:\app\Tools\SoundVolumeView.exe";
+        var runner = new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty));
+        var service = new SpatialAudioService(
+            processRunner: runner,
+            configuredExecutablePath: exePath,
+            fileExists: _ => true);
+
+        var wirelessTarget = new HeadsetAudioTarget(
+            EndpointNameToken: "HyperX Cloud III S Wireless",
+            PlaybackApoDeviceScope: "Headphones HyperX Cloud III S Wireless",
+            CaptureApoDeviceScope: "Microphone HyperX Cloud III S Wireless",
+            SpatialDeviceId: @"HyperX Cloud III S Wireless\Device\Headphones\Render");
+
+        service.SetAudioTarget(wirelessTarget);
+        SpatialSwitchResult result = await service.SetModeAsync(SpatialMode.DtsHeadphoneX);
+
+        Assert.True(result.Succeeded);
+        var call = Assert.Single(runner.Calls);
+        Assert.Equal(["/SetSpatial", wirelessTarget.SpatialDeviceId, "DTS Headphone:X"], call.Arguments);
+    }
+
     private static SpatialAudioService CreateService(HashSet<string> existingFiles, string configuredPath) =>
         new(
             processRunner: new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty)),

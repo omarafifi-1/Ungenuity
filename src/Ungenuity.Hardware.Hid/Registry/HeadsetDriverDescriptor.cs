@@ -11,4 +11,5 @@ public sealed record HeadsetDriverDescriptor(
     ushort ProductId,
     string ModelName,
     HeadsetCapabilities Capabilities,
-    Func<IHeadsetDriver> Factory);
+    Func<IHeadsetDriver> Factory,
+    int Priority = 100);

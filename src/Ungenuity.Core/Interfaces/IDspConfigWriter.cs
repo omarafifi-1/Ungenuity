@@ -4,6 +4,8 @@ namespace Ungenuity.Core.Interfaces;
 
 public interface IDspConfigWriter
 {
+    void SetAudioTarget(HeadsetAudioTarget audioTarget);
+
     void EnsureMasterConfigIncludes();
 
     Task ApplyEqAsync(EqProfile eqProfile, CancellationToken cancellationToken = default);

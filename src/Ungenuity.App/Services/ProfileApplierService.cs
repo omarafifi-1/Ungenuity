@@ -18,6 +18,13 @@ public sealed class ProfileApplierService : IProfileApplierService
         _spatialAudioService = spatialAudioService ?? throw new ArgumentNullException(nameof(spatialAudioService));
     }
 
+    public void SetAudioTarget(HeadsetAudioTarget audioTarget)
+    {
+        ArgumentNullException.ThrowIfNull(audioTarget);
+        _dspConfigWriter.SetAudioTarget(audioTarget);
+        _spatialAudioService.SetAudioTarget(audioTarget);
+    }
+
     public async Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,
@@ -26,7 +33,13 @@ public sealed class ProfileApplierService : IProfileApplierService
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        UserProfile effectiveProfile = eqBypassed
+        bool hardwareEqActive = profile.HardwareEqEnabled == true &&
+            driver is not null &&
+            driver.ConnectionState == HeadsetConnectionState.Connected &&
+            driver.Capabilities.HasFlag(HeadsetCapabilities.HardwareEq);
+
+        bool flattenSoftwareEq = eqBypassed || hardwareEqActive;
+        UserProfile effectiveDspProfile = flattenSoftwareEq
             ? profile with { EqProfile = EqProfile.CreateFlat(profile.EqProfile.Name) }
             : profile;
 
@@ -34,7 +47,7 @@ public sealed class ProfileApplierService : IProfileApplierService
         string? dspError = null;
         try
         {
-            await _dspConfigWriter.ApplyProfileAsync(effectiveProfile, cancellationToken).ConfigureAwait(false);
+            await _dspConfigWriter.ApplyProfileAsync(effectiveDspProfile, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -43,14 +56,21 @@ public sealed class ProfileApplierService : IProfileApplierService
         }
 
         SpatialSwitchResult spatialResult = await _spatialAudioService
-            .SetModeAsync(effectiveProfile.SpatialMode, cancellationToken)
+            .SetModeAsync(effectiveDspProfile.SpatialMode, cancellationToken)
             .ConfigureAwait(false);
+
+        EqProfile hardwareEqProfile = eqBypassed
+            ? EqProfile.CreateFlat(profile.EqProfile.Name)
+            : profile.EqProfile;
 
         HardwareApplyResult hardwareResult = await ApplyHardwareStateAsync(
             driver,
-            effectiveProfile.SidetoneEnabled,
-            effectiveProfile.SidetoneLevelPercent,
-            effectiveProfile.AutoPowerOffMinutes,
+            profile.SidetoneEnabled,
+            profile.SidetoneLevelPercent,
+            profile.AutoPowerOffMinutes,
+            profile.VoicePromptsEnabled,
+            profile.HardwareEqEnabled,
+            hardwareEqProfile,
             cancellationToken).ConfigureAwait(false);
 
         return new ProfileApplyResult(
@@ -114,9 +134,12 @@ public sealed class ProfileApplierService : IProfileApplierService
         bool? sidetoneEnabled,
         int? sidetoneUiPercent,
         int? autoPowerOffMinutes = null,
+        bool? voicePromptsEnabled = null,
+        bool? hardwareEqEnabled = null,
+        EqProfile? hardwareEqProfile = null,
         CancellationToken cancellationToken = default)
     {
-        if (driver is null || !driver.IsConnected)
+        if (driver is null || driver.ConnectionState != HeadsetConnectionState.Connected)
         {
             return new HardwareApplyResult(Succeeded: true);
         }
@@ -158,6 +181,27 @@ public sealed class ProfileApplierService : IProfileApplierService
                 autoPowerOffMinutes.HasValue)
             {
                 await autoPowerOff.SetAutoPowerOffMinutesAsync(autoPowerOffMinutes.Value, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (caps.HasFlag(HeadsetCapabilities.VoicePrompts) &&
+                driver is IVoicePromptControl voicePrompts &&
+                voicePromptsEnabled.HasValue)
+            {
+                await voicePrompts.SetVoicePromptsEnabledAsync(voicePromptsEnabled.Value, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (caps.HasFlag(HeadsetCapabilities.HardwareEq) &&
+                driver is IHardwareEqControl hardwareEq)
+            {
+                if (hardwareEqEnabled.HasValue)
+                {
+                    await hardwareEq.SetHardwareEqEnabledAsync(hardwareEqEnabled.Value, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (hardwareEqEnabled == true && hardwareEqProfile is not null)
+                {
+                    await hardwareEq.ApplyHardwareEqAsync(hardwareEqProfile, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             return new HardwareApplyResult(Succeeded: true);

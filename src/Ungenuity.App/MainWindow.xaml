@@ -108,13 +108,81 @@
                                          Height="8"
                                          Margin="0,0,7,0"
                                          VerticalAlignment="Center"
-                                         Fill="{Binding DeviceDiagnostics.IsConnected, Converter={StaticResource BoolToConnectionBrushConverter}}" />
+                                         Fill="{Binding DeviceDiagnostics.ConnectionState, Converter={StaticResource ConnectionStateToBrushConverter}}" />
                                 <TextBlock Text="{Binding DeviceDiagnostics.DeviceDisplayName}"
-                                           MaxWidth="150"
                                            TextTrimming="CharacterEllipsis"
                                            FontSize="12"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                           VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="MaxWidth" Value="150" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DeviceDiagnostics.ShowHeaderBatteryOrStandbyPill}" Value="True">
+                                                    <Setter Property="MaxWidth" Value="92" />
+                                                </DataTrigger>
+                                                <MultiDataTrigger>
+                                                    <MultiDataTrigger.Conditions>
+                                                        <Condition Binding="{Binding DeviceDiagnostics.IsExperimentalDriver}" Value="True" />
+                                                        <Condition Binding="{Binding DeviceDiagnostics.ShowHeaderBatteryOrStandbyPill}" Value="True" />
+                                                    </MultiDataTrigger.Conditions>
+                                                    <Setter Property="MaxWidth" Value="60" />
+                                                </MultiDataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+
+                                <!-- Capability-Gated Experimental / Beta Tag (collapsed when not advertised) -->
+                                <Border Margin="5,0,0,0"
+                                        Padding="4,1"
+                                        CornerRadius="4"
+                                        Background="{StaticResource UngenuityWarningSubtleBrush}"
+                                        BorderBrush="{StaticResource UngenuityWarningBorderBrush}"
+                                        BorderThickness="1"
+                                        VerticalAlignment="Center"
+                                        ToolTip="Experimental wireless driver support — hardware behavior may evolve."
+                                        Visibility="{Binding DeviceDiagnostics.IsExperimentalDriver, Converter={StaticResource BoolToVisibilityConverter}}">
+                                    <TextBlock Text="BETA"
+                                               FontSize="9"
+                                               FontWeight="Bold"
+                                               Foreground="{StaticResource UngenuityWarningBrush}"
+                                               VerticalAlignment="Center" />
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Capability-Gated Compact Battery / Standby Pill (collapsed for Wired) -->
+                        <Border Margin="5,0,0,0"
+                                Padding="6,3"
+                                CornerRadius="12"
+                                Background="{StaticResource UngenuityElevatedBrush}"
+                                BorderBrush="{StaticResource UngenuityCardBorderBrush}"
+                                BorderThickness="1"
+                                VerticalAlignment="Center"
+                                ToolTip="{Binding DeviceDiagnostics.HeaderBatteryOrStandbyToolTip}"
+                                Visibility="{Binding DeviceDiagnostics.ShowHeaderBatteryOrStandbyPill, Converter={StaticResource BoolToVisibilityConverter}}">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <ui:SymbolIcon Symbol="WeatherMoon20"
+                                               FontSize="13"
+                                               Margin="0,0,4,0"
+                                               Foreground="{StaticResource UngenuityTextSecondaryBrush}"
+                                               Visibility="{Binding DeviceDiagnostics.IsStandby, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <ui:SymbolIcon Symbol="BatteryCharge20"
+                                               FontSize="13"
+                                               Margin="0,0,4,0"
+                                               Foreground="{StaticResource UngenuitySuccessBrush}"
+                                               Visibility="{Binding DeviceDiagnostics.ShowHeaderChargingIcon, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <ui:SymbolIcon Symbol="Battery720"
+                                               FontSize="13"
+                                               Margin="0,0,4,0"
+                                               Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                               Visibility="{Binding DeviceDiagnostics.ShowHeaderBatteryIcon, Converter={StaticResource BoolToVisibilityConverter}}" />
+                                <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
+                                           FontSize="11"
+                                           Foreground="{StaticResource UngenuityTextPrimaryBrush}"
+                                           Text="{Binding DeviceDiagnostics.HeaderBatteryOrStandbyLabel}"
                                            VerticalAlignment="Center" />
                             </StackPanel>
                         </Border>

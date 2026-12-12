@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Data;
 using System.Windows.Media;
+using Ungenuity.Core.Models;
 using Wpf.Ui.Controls;
 
 namespace Ungenuity.App.Converters;
@@ -44,6 +45,33 @@ public sealed class BoolToConnectionBrushConverter : IValueConverter
 
     public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         value is true ? ConnectedBrush : DisconnectedBrush;
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
+
+    private static SolidColorBrush CreateFrozenBrush(Color color)
+    {
+        var brush = new SolidColorBrush(color);
+        brush.Freeze();
+        return brush;
+    }
+}
+
+public sealed class ConnectionStateToBrushConverter : IValueConverter
+{
+    private static readonly SolidColorBrush ConnectedBrush = CreateFrozenBrush(Color.FromRgb(0x22, 0xC5, 0x5E));
+    private static readonly SolidColorBrush StandbyBrush = CreateFrozenBrush(Color.FromRgb(0x60, 0xA5, 0xFA));
+    private static readonly SolidColorBrush DisconnectedBrush = CreateFrozenBrush(Color.FromRgb(0xF5, 0x9E, 0x0B));
+
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value is HeadsetConnectionState state
+            ? state switch
+            {
+                HeadsetConnectionState.Connected => ConnectedBrush,
+                HeadsetConnectionState.Standby => StandbyBrush,
+                _ => DisconnectedBrush,
+            }
+            : DisconnectedBrush;
 
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         throw new NotSupportedException();

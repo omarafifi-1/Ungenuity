@@ -430,6 +430,123 @@ public sealed class MainViewModelTests
         Assert.StartsWith("Ungenuity", harness.MainViewModel.TrayToolTip, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public async Task WirelessLifecycle_StandbyToConnected_RefreshesTelemetryAndReappliesActiveProfile()
+    {
+        var wirelessTarget = new HeadsetAudioTarget(
+            EndpointNameToken: "HyperX Cloud III Wireless",
+            PlaybackApoDeviceScope: "Headphones HyperX Cloud III Wireless",
+            CaptureApoDeviceScope: "Microphone HyperX Cloud III Wireless",
+            SpatialDeviceId: @"HyperX Cloud III Wireless\Device\Headphones\Render");
+
+        var wirelessDriver = new FakeWirelessDriver(wirelessTarget)
+        {
+            BatteryPercent = 82,
+            Charging = true,
+            InitialHardwareMicMuted = true,
+            HardwareAutoPowerOffMinutes = 20,
+            HardwareVoicePromptsEnabled = true,
+            HardwareEqEnabled = false,
+            InitialStateOnConnect = HeadsetConnectionState.Standby,
+        };
+
+        using var harness = new TestHarness(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel,
+            customDriver: wirelessDriver,
+            driverDiscovery: new StubDiscovery(wirelessDriver));
+
+        await harness.MainViewModel.InitializeAsync();
+
+        // Audio target was pushed to endpoint service, DSP writer, and spatial service.
+        Assert.Equal(wirelessTarget, harness.EndpointService.LastAudioTarget);
+        Assert.Equal(wirelessTarget, harness.DspWriter.LastAudioTarget);
+        Assert.Equal(wirelessTarget, harness.SpatialService.LastAudioTarget);
+
+        // In Standby: no hardware writes should happen, and UI shows Standby cleanly.
+        DeviceDiagnosticsViewModel diag = harness.MainViewModel.DeviceDiagnostics;
+        Assert.Equal(HeadsetConnectionState.Standby, diag.ConnectionState);
+        Assert.False(diag.IsConnected);
+        Assert.True(diag.IsStandby);
+        Assert.True(diag.ShowStandbyNotice);
+        Assert.False(diag.ShowDisconnectedNotice);
+        Assert.True(diag.ShowHeaderBatteryOrStandbyPill);
+        Assert.Equal("Standby", diag.HeaderBatteryOrStandbyLabel);
+        Assert.Contains("(Standby)", harness.MainViewModel.TrayToolTip, StringComparison.Ordinal);
+        Assert.Empty(wirelessDriver.SidetoneEnabledWrites);
+        Assert.Empty(wirelessDriver.SidetoneLevelWrites);
+
+        // EndpointsChanged while in Standby must NOT trigger redundant ConnectAsync calls.
+        int connectCallsInStandby = wirelessDriver.ConnectCalls;
+        harness.EndpointService.RaiseEndpointsChanged();
+        await Task.Delay(40);
+        Assert.Equal(connectCallsInStandby, wirelessDriver.ConnectCalls);
+
+        int profilesBeforeWake = harness.DspWriter.AppliedProfiles.Count;
+
+        // Wake headset: Standby -> Connected.
+        wirelessDriver.SimulateStateTransition(HeadsetConnectionState.Connected);
+
+        await WaitUntilAsync(() =>
+            harness.DspWriter.AppliedProfiles.Count > profilesBeforeWake &&
+            wirelessDriver.SidetoneEnabledWrites.Count > 0 &&
+            diag.HasBatteryReading);
+
+        Assert.Equal(HeadsetConnectionState.Connected, diag.ConnectionState);
+        Assert.True(diag.IsConnected);
+        Assert.False(diag.IsStandby);
+        Assert.Equal(82, diag.BatteryPercent);
+        Assert.True(diag.IsCharging);
+        Assert.Equal("82%", diag.HeaderBatteryOrStandbyLabel);
+        Assert.Equal("82% · Charging", diag.BatteryStatusDisplay);
+        Assert.Contains("(82%, Charging)", harness.MainViewModel.TrayToolTip, StringComparison.Ordinal);
+        Assert.True(harness.MainViewModel.Microphone.IsHardwareMicMuted);
+
+        // Profile-null wireless settings were populated from hardware readback WITHOUT dirtying HasUnsavedChanges.
+        Assert.Equal(20, diag.AutoPowerOffMinutes);
+        Assert.True(diag.VoicePromptsEnabled);
+        Assert.False(diag.HardwareEqEnabled);
+        Assert.False(harness.MainViewModel.HasUnsavedChanges);
+
+        // Async battery & hardware mic mute events update UI reactively.
+        wirelessDriver.SimulateBatteryStatus(new BatteryStatus(64, IsCharging: false));
+        wirelessDriver.SimulateHardwareMicMute(false);
+        await WaitUntilAsync(() =>
+            diag.BatteryPercent == 64 &&
+            !diag.IsCharging &&
+            !harness.MainViewModel.Microphone.IsHardwareMicMuted);
+
+        Assert.Equal("64%", diag.HeaderBatteryOrStandbyLabel);
+        Assert.Contains("(64%)", harness.MainViewModel.TrayToolTip, StringComparison.Ordinal);
+
+        // Default profile (HardwareEqEnabled == null) must NOT overwrite onboard EQ.
+        Assert.Empty(wirelessDriver.HardwareEqEnabledWrites);
+        Assert.Empty(wirelessDriver.HardwareEqProfileWrites);
+
+        // Enabling HardwareEq flattens software playback EQ while syncing slider edits to hardware.
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        harness.MainViewModel.AudioEq.Bands[0].GainDb = 4.0;
+        await WaitUntilAsync(() => harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.Equal(4.0, harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands[0].GainDb);
+
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        diag.HardwareEqEnabled = true;
+        await WaitUntilAsync(() =>
+            wirelessDriver.HardwareEqEnabledWrites.Count == 1 &&
+            wirelessDriver.HardwareEqProfileWrites.Count == 1 &&
+            harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.All(harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(4.0, wirelessDriver.HardwareEqProfileWrites.Last().Bands[0].GainDb);
+
+        // Dragging EQ slider while HardwareEq is enabled updates hardware EQ and keeps software playback EQ flat.
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        harness.MainViewModel.AudioEq.Bands[1].GainDb = -3.0;
+        await WaitUntilAsync(() =>
+            wirelessDriver.HardwareEqProfileWrites.Count >= 2 &&
+            harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.All(harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(-3.0, wirelessDriver.HardwareEqProfileWrites.Last().Bands[1].GainDb);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -448,9 +565,12 @@ public sealed class MainViewModelTests
     {
         public TestHarness(
             HeadsetCapabilities capabilities,
-            TimeSpan? eqDebounceDelay = null)
+            TimeSpan? eqDebounceDelay = null,
+            IHeadsetDriver? customDriver = null,
+            IHeadsetDriverDiscovery? driverDiscovery = null)
         {
-            Driver = new MockHeadsetDriver(capabilities);
+            Driver = customDriver as MockHeadsetDriver ?? new MockHeadsetDriver(capabilities);
+            IHeadsetDriver activeDriver = customDriver ?? Driver;
             ProfileStore = new InMemoryProfileStore();
             DspWriter = new MockDspConfigWriter();
             SpatialService = new MockSpatialAudioService();
@@ -473,7 +593,7 @@ public sealed class MainViewModelTests
                 TimeSpan.Zero);
 
             MainViewModel = new MainViewModel(
-                Driver,
+                activeDriver,
                 ProfileStore,
                 EndpointService,
                 applier,
@@ -481,7 +601,8 @@ public sealed class MainViewModelTests
                 audioEq,
                 spatial,
                 mic,
-                diagnostics);
+                diagnostics,
+                driverDiscovery: driverDiscovery);
         }
 
         public MockHeadsetDriver Driver { get; }
@@ -549,11 +670,16 @@ public sealed class MainViewModelTests
     {
         public float MicPeakValue { get; set; }
         public Exception? ThrowOnPeakRead { get; set; }
+        public HeadsetAudioTarget? LastAudioTarget { get; private set; }
 
 #pragma warning disable CS0067
         public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
         public event EventHandler? EndpointsChanged;
 #pragma warning restore CS0067
+
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
+
+        public void RaiseEndpointsChanged() => EndpointsChanged?.Invoke(this, EventArgs.Empty);
 
         public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AudioEndpointInfo>>(
@@ -651,8 +777,11 @@ public sealed class MainViewModelTests
     private sealed class MockDspConfigWriter : IDspConfigWriter
     {
         public Exception? ThrowOnWrite { get; set; }
+        public HeadsetAudioTarget? LastAudioTarget { get; private set; }
         public List<UserProfile> AppliedProfiles { get; } = [];
         public List<(EqProfile Eq, SpatialMode Spatial, string? Wav)> AppliedPlaybackCalls { get; } = [];
+
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
 
         public void EnsureMasterConfigIncludes()
         {
@@ -705,6 +834,9 @@ public sealed class MainViewModelTests
     private sealed class MockSpatialAudioService : ISpatialAudioService
     {
         public SpatialSwitchResult? NextResult { get; set; }
+        public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+
+        public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
 
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(SpatialMode.Off);
@@ -722,17 +854,25 @@ public sealed class MainViewModelTests
     {
         public string DisplayName => "Mock Headset";
         public HeadsetCapabilities Capabilities => capabilities;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState => IsConnected
+            ? HeadsetConnectionState.Connected
+            : HeadsetConnectionState.Disconnected;
         public bool IsConnected { get; private set; }
 
         public event EventHandler<bool>? ConnectionChanged;
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
 
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
+        public List<bool> HardwareEqEnabledWrites { get; } = [];
+        public List<EqProfile> HardwareEqProfileWrites { get; } = [];
 
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
             IsConnected = true;
             ConnectionChanged?.Invoke(this, true);
+            ConnectionStateChanged?.Invoke(this, HeadsetConnectionState.Connected);
             return Task.CompletedTask;
         }
 
@@ -740,6 +880,7 @@ public sealed class MainViewModelTests
         {
             IsConnected = false;
             ConnectionChanged?.Invoke(this, false);
+            ConnectionStateChanged?.Invoke(this, HeadsetConnectionState.Disconnected);
             return Task.CompletedTask;
         }
 
@@ -747,6 +888,9 @@ public sealed class MainViewModelTests
         {
             IsConnected = connected;
             ConnectionChanged?.Invoke(this, connected);
+            ConnectionStateChanged?.Invoke(
+                this,
+                connected ? HeadsetConnectionState.Connected : HeadsetConnectionState.Disconnected);
         }
 
         public Task<bool> GetSidetoneEnabledAsync(CancellationToken cancellationToken = default) =>
@@ -764,6 +908,141 @@ public sealed class MainViewModelTests
         public Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default)
         {
             SidetoneLevelWrites.Add(level);
+            return Task.CompletedTask;
+        }
+
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private sealed class StubDiscovery(IHeadsetDriver? preferred) : IHeadsetDriverDiscovery
+    {
+        public IHeadsetDriver? DiscoverPreferredDriver() => preferred;
+    }
+
+    private sealed class FakeWirelessDriver(HeadsetAudioTarget audioTarget)
+        : IHeadsetDriver,
+          ISidetoneControl,
+          IBatteryMonitor,
+          IAutoPowerOffControl,
+          IVoicePromptControl,
+          IHardwareMicMuteMonitor,
+          IHardwareEqControl
+    {
+        private HeadsetConnectionState _state = HeadsetConnectionState.Disconnected;
+
+        public string DisplayName => "HyperX Cloud III S Wireless";
+        public HeadsetCapabilities Capabilities =>
+            HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.SidetoneLevel |
+            HeadsetCapabilities.BatteryStatus |
+            HeadsetCapabilities.AutoPowerOff |
+            HeadsetCapabilities.VoicePrompts |
+            HeadsetCapabilities.HardwareEq |
+            HeadsetCapabilities.HardwareMicMuteEvents |
+            HeadsetCapabilities.Experimental;
+
+        public HeadsetAudioTarget AudioTarget { get; } = audioTarget;
+        public HeadsetConnectionState ConnectionState => _state;
+        public bool IsConnected => _state == HeadsetConnectionState.Connected;
+
+        public HeadsetConnectionState InitialStateOnConnect { get; set; } = HeadsetConnectionState.Standby;
+        public int BatteryPercent { get; set; } = 85;
+        public bool Charging { get; set; }
+        public bool? InitialHardwareMicMuted { get; set; }
+        public int HardwareAutoPowerOffMinutes { get; set; } = 10;
+        public bool HardwareVoicePromptsEnabled { get; set; }
+        public bool? HardwareEqEnabled { get; set; }
+
+        public int ConnectCalls { get; private set; }
+        public List<bool> SidetoneEnabledWrites { get; } = [];
+        public List<int> SidetoneLevelWrites { get; } = [];
+        public List<bool> HardwareEqEnabledWrites { get; } = [];
+        public List<EqProfile> HardwareEqProfileWrites { get; } = [];
+
+        public bool? IsHardwareMicMuted { get; private set; }
+
+        public event EventHandler<bool>? ConnectionChanged;
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
+        public event EventHandler<int>? BatteryLevelChanged;
+        public event EventHandler<BatteryStatus>? BatteryStatusChanged;
+        public event EventHandler<bool>? HardwareMicMuteChanged;
+
+        public Task ConnectAsync(CancellationToken cancellationToken = default)
+        {
+            ConnectCalls++;
+            IsHardwareMicMuted = InitialHardwareMicMuted;
+            SimulateStateTransition(InitialStateOnConnect);
+            return Task.CompletedTask;
+        }
+
+        public Task DisconnectAsync(CancellationToken cancellationToken = default)
+        {
+            SimulateStateTransition(HeadsetConnectionState.Disconnected);
+            return Task.CompletedTask;
+        }
+
+        public void SimulateStateTransition(HeadsetConnectionState nextState)
+        {
+            bool wasConnected = IsConnected;
+            _state = nextState;
+            if (wasConnected != IsConnected)
+            {
+                ConnectionChanged?.Invoke(this, IsConnected);
+            }
+
+            ConnectionStateChanged?.Invoke(this, nextState);
+        }
+
+        public void SimulateBatteryStatus(BatteryStatus status)
+        {
+            BatteryPercent = status.Percent;
+            Charging = status.IsCharging;
+            BatteryLevelChanged?.Invoke(this, status.Percent);
+            BatteryStatusChanged?.Invoke(this, status);
+        }
+
+        public void SimulateHardwareMicMute(bool muted)
+        {
+            IsHardwareMicMuted = muted;
+            HardwareMicMuteChanged?.Invoke(this, muted);
+        }
+
+        public Task<bool> GetSidetoneEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task SetSidetoneEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        {
+            SidetoneEnabledWrites.Add(enabled);
+            return Task.CompletedTask;
+        }
+        public Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default) => Task.FromResult(50);
+        public Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default)
+        {
+            SidetoneLevelWrites.Add(level);
+            return Task.CompletedTask;
+        }
+        public Task<int> GetBatteryPercentAsync(CancellationToken cancellationToken = default) => Task.FromResult(BatteryPercent);
+        public Task<bool> IsChargingAsync(CancellationToken cancellationToken = default) => Task.FromResult(Charging);
+        public Task<int> GetAutoPowerOffMinutesAsync(CancellationToken cancellationToken = default) => Task.FromResult(HardwareAutoPowerOffMinutes);
+        public Task SetAutoPowerOffMinutesAsync(int minutes, CancellationToken cancellationToken = default)
+        {
+            HardwareAutoPowerOffMinutes = minutes;
+            return Task.CompletedTask;
+        }
+        public Task<bool> GetVoicePromptsEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(HardwareVoicePromptsEnabled);
+        public Task SetVoicePromptsEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        {
+            HardwareVoicePromptsEnabled = enabled;
+            return Task.CompletedTask;
+        }
+        public Task<bool?> GetHardwareEqEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(HardwareEqEnabled);
+        public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
+        {
+            HardwareEqEnabled = enabled;
+            HardwareEqEnabledWrites.Add(enabled);
+            return Task.CompletedTask;
+        }
+        public Task ApplyHardwareEqAsync(EqProfile eqProfile, CancellationToken cancellationToken = default)
+        {
+            HardwareEqProfileWrites.Add(eqProfile);
             return Task.CompletedTask;
         }
 

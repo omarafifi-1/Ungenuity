@@ -39,6 +39,29 @@
 
                 <Border BorderBrush="{StaticResource UngenuityCardBorderBrush}"
                         BorderThickness="0,1,0,0"
+                        Padding="0,12,0,12">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="Auto" />
+                        </Grid.ColumnDefinitions>
+                        <StackPanel Grid.Column="0" Margin="0,0,16,0">
+                            <TextBlock Text="HID packet trace logging"
+                                       FontSize="13"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
+                            <TextBlock Text="{Binding DeviceDiagnostics.HidTraceLogPathDisplay, StringFormat={}Write opt-in TX/RX USB HID hex traces to {0} for community troubleshooting.}"
+                                       Style="{StaticResource CardSubtitleTextStyle}"
+                                       TextWrapping="Wrap" />
+                        </StackPanel>
+                        <ui:ToggleSwitch Grid.Column="1"
+                                         VerticalAlignment="Center"
+                                         IsChecked="{Binding DeviceDiagnostics.HidTraceLoggingEnabled, Mode=TwoWay}" />
+                    </Grid>
+                </Border>
+
+                <Border BorderBrush="{StaticResource UngenuityCardBorderBrush}"
+                        BorderThickness="0,1,0,0"
                         Padding="0,12,0,0">
                     <Grid>
                         <Grid.ColumnDefinitions>

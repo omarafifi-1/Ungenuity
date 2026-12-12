@@ -1,5 +1,6 @@
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
 using Ungenuity.Hardware.Hid.Drivers;
 using Ungenuity.Hardware.Hid.Protocols;
 using Ungenuity.Hardware.Hid.Registry;
@@ -85,13 +86,64 @@ public sealed class HeadsetDriverRegistryTests
         Assert.Equal(0x089D, single.ProductId);
     }
 
+    [Fact]
+    public void CreateDefault_RegistersAllFiveCloud3PidsWithDeterministicPriority()
+    {
+        var registry = HeadsetDriverRegistry.CreateDefault();
+
+        ushort[] allPids = [0x089D, 0x05B7, 0x0C9D, 0x06BE, 0x02CC];
+        foreach (ushort pid in allPids)
+        {
+            Assert.True(registry.IsSupported(0x03F0, pid), $"PID 0x{pid:X4} should be registered.");
+        }
+
+        // Verify exact driver types and Experimental flags
+        var wired = Assert.IsType<Cloud3WiredDriver>(registry.CreateDriver(0x03F0, 0x089D));
+        Assert.False(wired.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
+
+        foreach (ushort wirelessPid in new ushort[] { 0x05B7, 0x0C9D })
+        {
+            var wireless = Assert.IsType<Cloud3WirelessDriver>(registry.CreateDriver(0x03F0, wirelessPid));
+            Assert.True(wireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
+            Assert.Equal(HeadsetAudioTarget.Cloud3Wireless, wireless.AudioTarget);
+        }
+
+        foreach (ushort sPid in new ushort[] { 0x06BE, 0x02CC })
+        {
+            var sWireless = Assert.IsType<Cloud3SWirelessDriver>(registry.CreateDriver(0x03F0, sPid));
+            Assert.True(sWireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
+            Assert.Equal(HeadsetAudioTarget.Cloud3SWireless, sWireless.AudioTarget);
+        }
+
+        // Priority ordering: Wired (0x089D) > Cloud III S (0x06BE / 0x02CC) > Cloud III Wireless (0x05B7 / 0x0C9D)
+        var orderedWhenAllDetected = registry.FindSupportedDescriptors(
+        [
+            (0x03F0, 0x0C9D),
+            (0x03F0, 0x05B7),
+            (0x03F0, 0x02CC),
+            (0x03F0, 0x06BE),
+            (0x03F0, 0x089D),
+        ]);
+
+        Assert.Equal(
+            [0x089D, 0x06BE, 0x02CC, 0x05B7, 0x0C9D],
+            orderedWhenAllDetected.Select(d => d.ProductId).ToArray());
+    }
+
     private sealed class StubDriver : IHeadsetDriver
     {
         public string DisplayName => "HyperX Cloud III Wireless (Mock)";
         public HeadsetCapabilities Capabilities =>
             HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.BatteryStatus;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState => HeadsetConnectionState.Disconnected;
         public bool IsConnected => false;
         public event EventHandler<bool>? ConnectionChanged
+        {
+            add { }
+            remove { }
+        }
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged
         {
             add { }
             remove { }

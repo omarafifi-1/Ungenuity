@@ -51,6 +51,10 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 
     public Func<(SpatialMode Mode, string? HeSuViWavPath)>? SpatialContextProvider { get; set; }
 
+    public Func<bool>? IsHardwareEqActiveProvider { get; set; }
+
+    public Func<EqProfile, CancellationToken, Task>? HardwareEqProfileSync { get; set; }
+
     public Action<string, string, bool>? StatusReporter { get; set; }
 
     [ObservableProperty]
@@ -230,10 +234,10 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
         await ApplyPlaybackDspNowAsync().ConfigureAwait(false);
     }
 
-    public Task FlushPendingEqAsync()
+    public Task FlushPendingEqAsync(bool syncHardwareEq = true)
     {
         CancelPendingDebounce();
-        return ApplyPlaybackDspNowAsync();
+        return ApplyPlaybackDspNowAsync(syncHardwareEq: syncHardwareEq);
     }
 
     partial void OnPlaybackVolumePercentChanged(double value)
@@ -361,11 +365,21 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task ApplyPlaybackDspNowAsync(CancellationToken cancellationToken = default)
+    private async Task ApplyPlaybackDspNowAsync(
+        CancellationToken cancellationToken = default,
+        bool syncHardwareEq = true)
     {
         (SpatialMode spatialMode, string? heSuViWavPath) = SpatialContextProvider?.Invoke() ?? (SpatialMode.Off, null);
+        bool hardwareEqActive = IsHardwareEqActiveProvider?.Invoke() == true;
+        EqProfile activeProfile = ToEqProfile("Active");
+
         DspApplyResult result = await _profileApplier
-            .ApplyPlaybackDspAsync(ToEqProfile("Active"), spatialMode, heSuViWavPath, IsEqBypassed, cancellationToken)
+            .ApplyPlaybackDspAsync(
+                activeProfile,
+                spatialMode,
+                heSuViWavPath,
+                IsEqBypassed || hardwareEqActive,
+                cancellationToken)
             .ConfigureAwait(false);
 
         if (!result.Succeeded)
@@ -374,6 +388,12 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
                 "Equalizer APO Write Failed",
                 result.ErrorMessage ?? "Unable to write playback EQ config. Ensure Equalizer APO config folder is writable.",
                 isError: true);
+        }
+
+        if (syncHardwareEq && hardwareEqActive && HardwareEqProfileSync is not null)
+        {
+            EqProfile hwProfile = IsEqBypassed ? EqProfile.CreateFlat("Active") : activeProfile;
+            await HardwareEqProfileSync(hwProfile, cancellationToken).ConfigureAwait(false);
         }
     }
 
