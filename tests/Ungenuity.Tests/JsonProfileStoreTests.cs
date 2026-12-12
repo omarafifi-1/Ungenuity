@@ -189,4 +189,67 @@ public sealed class JsonProfileStoreTests : IDisposable
         Assert.Equal("flat", await store.GetActiveProfileIdAsync());
         Assert.True(File.Exists(newPath));
     }
+
+    [Fact]
+    public async Task LoadAllAsync_DeserializesV100ProfilesJsonWithoutMigrationErrors()
+    {
+        const string v100Json = """
+            {
+              "schemaVersion": 1,
+              "activeProfileId": "fps-v1",
+              "profiles": [
+                {
+                  "id": "fps-v1",
+                  "name": "FPS v1.0",
+                  "eqProfile": {
+                    "name": "FPS v1.0",
+                    "preampDb": -1.5,
+                    "bands": [
+                      { "frequencyHz": 32, "gainDb": -2.0, "qFactor": 1.41 },
+                      { "frequencyHz": 64, "gainDb": -1.0, "qFactor": 1.41 },
+                      { "frequencyHz": 125, "gainDb": 0.0, "qFactor": 1.41 },
+                      { "frequencyHz": 250, "gainDb": 0.0, "qFactor": 1.41 },
+                      { "frequencyHz": 500, "gainDb": 0.5, "qFactor": 1.41 },
+                      { "frequencyHz": 1000, "gainDb": 1.0, "qFactor": 1.41 },
+                      { "frequencyHz": 2000, "gainDb": 2.0, "qFactor": 1.41 },
+                      { "frequencyHz": 4000, "gainDb": 3.0, "qFactor": 1.41 },
+                      { "frequencyHz": 8000, "gainDb": 2.5, "qFactor": 1.41 },
+                      { "frequencyHz": 16000, "gainDb": 1.0, "qFactor": 1.41 }
+                    ]
+                  },
+                  "micDspSettings": {
+                    "rnNoiseEnabled": true,
+                    "rnnoiseChunkData": null,
+                    "highPassEnabled": true,
+                    "highPassHz": 90,
+                    "lowGainDb": -1.0,
+                    "midGainDb": 1.5,
+                    "highGainDb": 1.0,
+                    "gainDb": 0.5
+                  },
+                  "spatialMode": "dtsHeadphoneX",
+                  "heSuViWavPath": null,
+                  "sidetoneEnabled": true,
+                  "sidetoneLevelPercent": 65
+                }
+              ]
+            }
+            """;
+
+        await File.WriteAllTextAsync(_storePath, v100Json);
+
+        var store = new JsonProfileStore(_storePath);
+        IReadOnlyList<UserProfile> profiles = await store.LoadAllAsync();
+        string? activeId = await store.GetActiveProfileIdAsync();
+
+        Assert.Equal("fps-v1", activeId);
+        var loaded = Assert.Single(profiles);
+        Assert.Equal("FPS v1.0", loaded.Name);
+        Assert.Equal(SpatialMode.DtsHeadphoneX, loaded.SpatialMode);
+        Assert.True(loaded.SidetoneEnabled);
+        Assert.Equal(65, loaded.SidetoneLevelPercent);
+        Assert.Null(loaded.AutoPowerOffMinutes);
+        Assert.Null(loaded.VoicePromptsEnabled);
+        Assert.Null(loaded.HardwareEqEnabled);
+    }
 }

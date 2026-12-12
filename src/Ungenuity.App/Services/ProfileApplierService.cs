@@ -18,6 +18,13 @@ public sealed class ProfileApplierService : IProfileApplierService
         _spatialAudioService = spatialAudioService ?? throw new ArgumentNullException(nameof(spatialAudioService));
     }
 
+    public void SetAudioTarget(HeadsetAudioTarget audioTarget)
+    {
+        ArgumentNullException.ThrowIfNull(audioTarget);
+        _dspConfigWriter.SetAudioTarget(audioTarget);
+        _spatialAudioService.SetAudioTarget(audioTarget);
+    }
+
     public async Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,
@@ -51,6 +58,9 @@ public sealed class ProfileApplierService : IProfileApplierService
             effectiveProfile.SidetoneEnabled,
             effectiveProfile.SidetoneLevelPercent,
             effectiveProfile.AutoPowerOffMinutes,
+            effectiveProfile.VoicePromptsEnabled,
+            effectiveProfile.HardwareEqEnabled,
+            effectiveProfile.EqProfile,
             cancellationToken).ConfigureAwait(false);
 
         return new ProfileApplyResult(
@@ -114,9 +124,12 @@ public sealed class ProfileApplierService : IProfileApplierService
         bool? sidetoneEnabled,
         int? sidetoneUiPercent,
         int? autoPowerOffMinutes = null,
+        bool? voicePromptsEnabled = null,
+        bool? hardwareEqEnabled = null,
+        EqProfile? hardwareEqProfile = null,
         CancellationToken cancellationToken = default)
     {
-        if (driver is null || !driver.IsConnected)
+        if (driver is null || driver.ConnectionState != HeadsetConnectionState.Connected)
         {
             return new HardwareApplyResult(Succeeded: true);
         }
@@ -158,6 +171,27 @@ public sealed class ProfileApplierService : IProfileApplierService
                 autoPowerOffMinutes.HasValue)
             {
                 await autoPowerOff.SetAutoPowerOffMinutesAsync(autoPowerOffMinutes.Value, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (caps.HasFlag(HeadsetCapabilities.VoicePrompts) &&
+                driver is IVoicePromptControl voicePrompts &&
+                voicePromptsEnabled.HasValue)
+            {
+                await voicePrompts.SetVoicePromptsEnabledAsync(voicePromptsEnabled.Value, cancellationToken).ConfigureAwait(false);
+            }
+
+            if (caps.HasFlag(HeadsetCapabilities.HardwareEq) &&
+                driver is IHardwareEqControl hardwareEq)
+            {
+                if (hardwareEqEnabled.HasValue)
+                {
+                    await hardwareEq.SetHardwareEqEnabledAsync(hardwareEqEnabled.Value, cancellationToken).ConfigureAwait(false);
+                }
+
+                if (hardwareEqEnabled == true && hardwareEqProfile is not null)
+                {
+                    await hardwareEq.ApplyHardwareEqAsync(hardwareEqProfile, cancellationToken).ConfigureAwait(false);
+                }
             }
 
             return new HardwareApplyResult(Succeeded: true);

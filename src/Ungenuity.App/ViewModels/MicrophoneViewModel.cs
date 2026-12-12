@@ -54,6 +54,9 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     public partial bool IsMicMuted { get; set; }
 
     [ObservableProperty]
+    public partial bool IsHardwareMicMuted { get; set; }
+
+    [ObservableProperty]
     public partial double MicPeakLevel { get; set; }
 
     [ObservableProperty]

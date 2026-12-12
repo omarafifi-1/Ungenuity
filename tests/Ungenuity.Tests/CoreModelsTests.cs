@@ -16,6 +16,8 @@ public sealed class CoreModelsTests
             HeadsetCapabilities.AutoPowerOff,
             HeadsetCapabilities.HardwareEq,
             HeadsetCapabilities.VoicePrompts,
+            HeadsetCapabilities.HardwareMicMuteEvents,
+            HeadsetCapabilities.Experimental,
         };
 
         Assert.Equal(0, (int)HeadsetCapabilities.None);
@@ -114,6 +116,18 @@ public sealed class CoreModelsTests
         var volArgs = new AudioVolumeChangedEventArgs("ep-1", IsCapture: true, 0.75f, Muted: false);
         Assert.True(volArgs.IsCapture);
         Assert.Equal(0.75f, volArgs.MasterVolumeScalar);
+
+        var battery = new BatteryStatus(87, IsCharging: true);
+        Assert.Equal(87, battery.Percent);
+        Assert.True(battery.IsCharging);
+
+        Assert.Equal("HyperX Cloud III", HeadsetAudioTarget.Cloud3Wired.EndpointNameToken);
+        Assert.Equal("Headphones HyperX Cloud III", HeadsetAudioTarget.Cloud3Wired.PlaybackApoDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud III", HeadsetAudioTarget.Cloud3Wired.CaptureApoDeviceScope);
+        Assert.Equal(@"HyperX Cloud III\Device\Headphones\Render", HeadsetAudioTarget.Cloud3Wired.SpatialDeviceId);
+        Assert.Equal(0, (int)HeadsetConnectionState.Disconnected);
+        Assert.Equal(1, (int)HeadsetConnectionState.Standby);
+        Assert.Equal(2, (int)HeadsetConnectionState.Connected);
     }
 
     [Fact]

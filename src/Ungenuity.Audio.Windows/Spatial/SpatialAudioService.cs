@@ -13,7 +13,7 @@ public sealed class SpatialAudioService : ISpatialAudioService
 
     private readonly IProcessRunner _processRunner;
     private readonly string? _configuredExecutablePath;
-    private readonly string _deviceId;
+    private string _deviceId;
     private readonly string _appBaseDirectory;
     private readonly string _localAppDataDirectory;
     private readonly string? _pathEnvironmentVariable;
@@ -52,7 +52,15 @@ public sealed class SpatialAudioService : ISpatialAudioService
         _fileExists = fileExists ?? File.Exists;
     }
 
-    public string DeviceId => _deviceId;
+    public string DeviceId => Volatile.Read(ref _deviceId);
+
+    public void SetAudioTarget(HeadsetAudioTarget audioTarget)
+    {
+        ArgumentNullException.ThrowIfNull(audioTarget);
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioTarget.SpatialDeviceId);
+
+        Volatile.Write(ref _deviceId, audioTarget.SpatialDeviceId.Trim());
+    }
 
     public string? ResolveExecutablePath()
     {
@@ -145,9 +153,10 @@ public sealed class SpatialAudioService : ISpatialAudioService
         ProcessExecutionResult result;
         try
         {
+            string targetDeviceId = DeviceId;
             result = await _processRunner.RunAsync(
                 executablePath,
-                ["/SetSpatial", _deviceId, format],
+                ["/SetSpatial", targetDeviceId, format],
                 cancellationToken).ConfigureAwait(false);
         }
         catch (OperationCanceledException)

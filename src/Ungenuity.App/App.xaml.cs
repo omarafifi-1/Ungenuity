@@ -136,6 +136,7 @@ public partial class App : Application
         services.AddSingleton<IHeadsetDriver>(sp =>
             sp.GetRequiredService<HeadsetDriverRegistry>()
                 .CreateDriver(Cloud3WiredPacketBuilder.VendorId, Cloud3WiredPacketBuilder.ProductId));
+        services.AddSingleton<IHeadsetDriverDiscovery>(sp => sp.GetRequiredService<HeadsetDriverRegistry>());
 
         // Audio DSP, spatial sound, endpoints, diagnostics & profiles
         services.AddSingleton<EqualizerApoConfigWriter>();

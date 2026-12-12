@@ -3,6 +3,7 @@ using System.ComponentModel;
 using System.IO;
 using Ungenuity.App.Services;
 using Ungenuity.Audio.Windows.Profiles;
+using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -15,12 +16,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static readonly TimeSpan DriverConnectTimeout = TimeSpan.FromSeconds(5);
     private static readonly TimeSpan ProfileApplyTimeout = TimeSpan.FromSeconds(12);
 
-    private readonly IHeadsetDriver _activeDriver;
     private readonly IProfileStore _profileStore;
     private readonly IAudioEndpointService _audioEndpointService;
     private readonly IProfileApplierService _profileApplier;
     private readonly IDispatcherService _dispatcher;
     private readonly Func<IReadOnlyList<UserProfile>> _defaultProfilesFactory;
+    private readonly IHeadsetDriverDiscovery? _driverDiscovery;
+    private readonly Lock _driverStateGate = new();
+
+    private IHeadsetDriver _activeDriver;
+    private bool _ownsActiveDriver;
+    private HeadsetConnectionState _lastObservedConnectionState;
 
     private static readonly HashSet<string> ProfileTrackedProperties = new(StringComparer.Ordinal)
     {
@@ -38,6 +44,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         nameof(DeviceDiagnosticsViewModel.SidetoneEnabled),
         nameof(DeviceDiagnosticsViewModel.SidetoneUiPercent),
         nameof(DeviceDiagnosticsViewModel.AutoPowerOffMinutes),
+        nameof(DeviceDiagnosticsViewModel.VoicePromptsEnabled),
+        nameof(DeviceDiagnosticsViewModel.HardwareEqEnabled),
     };
 
     private bool _suppressProfileSwitch;
@@ -55,7 +63,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SpatialAudioViewModel spatialAudio,
         MicrophoneViewModel microphone,
         DeviceDiagnosticsViewModel deviceDiagnostics,
-        Func<IReadOnlyList<UserProfile>>? defaultProfilesFactory = null)
+        Func<IReadOnlyList<UserProfile>>? defaultProfilesFactory = null,
+        IHeadsetDriverDiscovery? driverDiscovery = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
         _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
@@ -67,6 +76,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Microphone = microphone ?? throw new ArgumentNullException(nameof(microphone));
         DeviceDiagnostics = deviceDiagnostics ?? throw new ArgumentNullException(nameof(deviceDiagnostics));
         _defaultProfilesFactory = defaultProfilesFactory ?? JsonProfileStore.CreateDefaultProfiles;
+        _driverDiscovery = driverDiscovery;
+        _lastObservedConnectionState = _activeDriver.ConnectionState;
 
         Profiles = [];
         TrayProfileItems = [];
@@ -143,7 +154,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             p => string.Equals(p.Id, activeProfileId, StringComparison.OrdinalIgnoreCase))
             ?? loadedProfiles.FirstOrDefault();
 
-        _activeDriver.ConnectionChanged += OnDriverConnectionChanged;
+        TryDiscoverPreferredDriver();
+        ApplyActiveDriverAudioTarget(_activeDriver);
+        AttachDriverEvents(_activeDriver);
         _audioEndpointService.EndpointVolumeChanged += OnEndpointVolumeChanged;
         _audioEndpointService.EndpointsChanged += OnEndpointsChanged;
 
@@ -160,6 +173,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
             StartupLogger.Log("Initial headset HID ConnectAsync timed out after 5 seconds.");
+        }
+
+        lock (_driverStateGate)
+        {
+            _lastObservedConnectionState = _activeDriver.ConnectionState;
         }
 
         await _dispatcher.InvokeAsync(() =>
@@ -195,6 +213,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }).ConfigureAwait(false);
 
         await RefreshEndpointsAsync(cancellationToken).ConfigureAwait(false);
+
+        if (_activeDriver.ConnectionState == HeadsetConnectionState.Connected)
+        {
+            await RefreshDriverTelemetryOnConnectedAsync(cancellationToken).ConfigureAwait(false);
+        }
 
         _initialized = true;
 
@@ -235,7 +258,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SpatialMode: SpatialMode.Off,
             HeSuViWavPath: null,
             SidetoneEnabled: DeviceDiagnostics.SupportsSidetoneToggle ? false : null,
-            SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null);
+            SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null,
+            AutoPowerOffMinutes: DeviceDiagnostics.SupportsAutoPowerOff ? DeviceDiagnostics.AutoPowerOffMinutes : null,
+            VoicePromptsEnabled: DeviceDiagnostics.SupportsVoicePrompts ? DeviceDiagnostics.VoicePromptsEnabled : null,
+            HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq ? DeviceDiagnostics.HardwareEqEnabled : null);
 
         await _profileStore.SaveAsync(created).ConfigureAwait(false);
         await _profileStore.SetActiveProfileIdAsync(created.Id).ConfigureAwait(false);
@@ -423,7 +449,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SpatialMode: SpatialMode.Off,
                 HeSuViWavPath: null,
                 SidetoneEnabled: DeviceDiagnostics.SupportsSidetoneToggle ? false : null,
-                SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null);
+                SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null,
+                AutoPowerOffMinutes: DeviceDiagnostics.SupportsAutoPowerOff ? DeviceDiagnostics.AutoPowerOffMinutes : null,
+                VoicePromptsEnabled: DeviceDiagnostics.SupportsVoicePrompts ? DeviceDiagnostics.VoicePromptsEnabled : null,
+                HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq ? DeviceDiagnostics.HardwareEqEnabled : null);
 
         await _profileStore.SaveAsync(resetProfile).ConfigureAwait(false);
 
@@ -622,6 +651,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             AutoPowerOffMinutes = DeviceDiagnostics.SupportsAutoPowerOff
                 ? DeviceDiagnostics.AutoPowerOffMinutes
                 : baseline.AutoPowerOffMinutes,
+            VoicePromptsEnabled = DeviceDiagnostics.SupportsVoicePrompts
+                ? DeviceDiagnostics.VoicePromptsEnabled
+                : baseline.VoicePromptsEnabled,
+            HardwareEqEnabled = DeviceDiagnostics.SupportsHardwareEq
+                ? DeviceDiagnostics.HardwareEqEnabled
+                : baseline.HardwareEqEnabled,
         };
     }
 
@@ -651,6 +686,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DeviceDiagnostics.PropertyChanged += OnChildSettingPropertyChanged;
 
         DeviceDiagnostics.ReconnectRequested = ReconnectHeadsetAsync;
+        DeviceDiagnostics.ActiveEqProfileProvider = () => AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active");
 
         SpatialAudio.SpatialSettingsChanged = async (mode, wavPath) =>
         {
@@ -684,16 +720,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            bool wasConnected = _activeDriver.IsConnected;
+            HeadsetConnectionState previousState = _activeDriver.ConnectionState;
             using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
             await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
             await RefreshEndpointsAsync().ConfigureAwait(false);
 
             await _dispatcher.InvokeAsync(() => UpdateDriverPresentation()).ConfigureAwait(false);
 
-            // If driver was already connected (ConnectAsync was a no-op), still re-apply active profile.
-            if (wasConnected && _activeDriver.IsConnected)
+            // If driver was already connected (ConnectAsync was a no-op), still refresh telemetry and re-apply active profile.
+            if (previousState == HeadsetConnectionState.Connected &&
+                _activeDriver.ConnectionState == HeadsetConnectionState.Connected)
             {
+                await RefreshDriverTelemetryOnConnectedAsync().ConfigureAwait(false);
                 await ApplyCurrentProfileSnapshotOnReconnectAsync().ConfigureAwait(false);
             }
         }
@@ -728,15 +766,57 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        _dispatcher.Invoke(() => UpdateDriverPresentation());
+        HeadsetConnectionState resolvedState = sender is IHeadsetDriver driver
+            ? driver.ConnectionState
+            : connected
+                ? HeadsetConnectionState.Connected
+                : HeadsetConnectionState.Disconnected;
 
-        if (_initialized && connected)
+        HandleDriverStateTransition(resolvedState);
+    }
+
+    private void OnDriverConnectionStateChanged(object? sender, HeadsetConnectionState newState)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        HandleDriverStateTransition(newState);
+    }
+
+    private void HandleDriverStateTransition(HeadsetConnectionState newState)
+    {
+        HeadsetConnectionState previousState;
+        lock (_driverStateGate)
+        {
+            previousState = _lastObservedConnectionState;
+            if (previousState == newState)
+            {
+                return;
+            }
+
+            _lastObservedConnectionState = newState;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (newState != HeadsetConnectionState.Connected)
+            {
+                Microphone.IsHardwareMicMuted = false;
+            }
+
+            UpdateDriverPresentation();
+        });
+
+        if (_initialized && newState == HeadsetConnectionState.Connected)
         {
             _ = Task.Run(async () =>
             {
                 try
                 {
                     await RefreshEndpointsAsync().ConfigureAwait(false);
+                    await RefreshDriverTelemetryOnConnectedAsync().ConfigureAwait(false);
                     await ApplyCurrentProfileSnapshotOnReconnectAsync().ConfigureAwait(false);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException)
@@ -745,6 +825,63 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
             });
         }
+    }
+
+    private void OnDriverBatteryStatusChanged(object? sender, BatteryStatus status)
+    {
+        if (_disposed || status is null)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DeviceDiagnostics.UpdateBatteryState(status.Percent, status.IsCharging);
+            UpdateDriverPresentation();
+        });
+    }
+
+    private void OnDriverBatteryLevelChanged(object? sender, int percent)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DeviceDiagnostics.UpdateBatteryLevel(percent);
+            UpdateDriverPresentation();
+        });
+    }
+
+    private void OnDriverHardwareMicMuteChanged(object? sender, bool muted)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Microphone.IsHardwareMicMuted = muted;
+            DeviceDiagnostics.UpdateHardwareMicMuteState(muted);
+        });
     }
 
     private void OnEndpointVolumeChanged(object? sender, AudioVolumeChangedEventArgs e)
@@ -771,8 +908,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 await RefreshEndpointsAsync().ConfigureAwait(false);
 
-                if (!_activeDriver.IsConnected)
+                if (_activeDriver.ConnectionState == HeadsetConnectionState.Disconnected)
                 {
+                    if (TryDiscoverPreferredDriver())
+                    {
+                        ApplyActiveDriverAudioTarget(_activeDriver);
+                        AttachDriverEvents(_activeDriver);
+                        await RefreshEndpointsAsync().ConfigureAwait(false);
+                    }
+
                     try
                     {
                         using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
@@ -794,8 +938,208 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdateDriverPresentation()
     {
         DeviceDiagnostics.UpdateDriverState(_activeDriver);
-        string status = _activeDriver.IsConnected ? "Connected" : "Disconnected";
-        TrayToolTip = $"Ungenuity — {_activeDriver.DisplayName} ({status})";
+
+        if (_activeDriver.ConnectionState == HeadsetConnectionState.Connected &&
+            DeviceDiagnostics.SupportsBatteryStatus &&
+            DeviceDiagnostics.HasBatteryReading)
+        {
+            string chargingSuffix = DeviceDiagnostics.IsCharging ? ", Charging" : string.Empty;
+            TrayToolTip = $"Ungenuity — {_activeDriver.DisplayName} ({DeviceDiagnostics.BatteryPercent}%{chargingSuffix})";
+            return;
+        }
+
+        if (_activeDriver.ConnectionState == HeadsetConnectionState.Standby)
+        {
+            TrayToolTip = $"Ungenuity — {_activeDriver.DisplayName} (Standby)";
+            return;
+        }
+
+        TrayToolTip = $"Ungenuity — {_activeDriver.DisplayName} ({DeviceDiagnostics.ConnectionStatusLabel})";
+    }
+
+    private async Task RefreshDriverTelemetryOnConnectedAsync(CancellationToken cancellationToken = default)
+    {
+        IHeadsetDriver driver = _activeDriver;
+        if (driver.ConnectionState != HeadsetConnectionState.Connected)
+        {
+            return;
+        }
+
+        HeadsetCapabilities caps = driver.Capabilities;
+        int? batteryPercent = null;
+        bool? isCharging = null;
+        bool? hardwareMicMuted = null;
+        int? autoPowerOffMinutes = null;
+        bool? voicePromptsEnabled = null;
+        bool? hardwareEqEnabled = null;
+
+        if (caps.HasFlag(HeadsetCapabilities.BatteryStatus) && driver is IBatteryMonitor batteryMonitor)
+        {
+            try
+            {
+                batteryPercent = await batteryMonitor.GetBatteryPercentAsync(cancellationToken).ConfigureAwait(false);
+                isCharging = await batteryMonitor.IsChargingAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshBatteryTelemetry", ex);
+            }
+        }
+
+        if (caps.HasFlag(HeadsetCapabilities.HardwareMicMuteEvents) && driver is IHardwareMicMuteMonitor micMuteMonitor)
+        {
+            hardwareMicMuted = micMuteMonitor.IsHardwareMicMuted;
+        }
+
+        UserProfile? baseline = SelectedProfile;
+        if (caps.HasFlag(HeadsetCapabilities.AutoPowerOff) &&
+            driver is IAutoPowerOffControl autoPowerOff &&
+            baseline?.AutoPowerOffMinutes is null)
+        {
+            try
+            {
+                autoPowerOffMinutes = await autoPowerOff.GetAutoPowerOffMinutesAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshAutoPowerOffTelemetry", ex);
+            }
+        }
+
+        if (caps.HasFlag(HeadsetCapabilities.VoicePrompts) &&
+            driver is IVoicePromptControl voicePrompts &&
+            baseline?.VoicePromptsEnabled is null)
+        {
+            try
+            {
+                voicePromptsEnabled = await voicePrompts.GetVoicePromptsEnabledAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshVoicePromptsTelemetry", ex);
+            }
+        }
+
+        if (caps.HasFlag(HeadsetCapabilities.HardwareEq) &&
+            driver is IHardwareEqControl hardwareEq &&
+            baseline?.HardwareEqEnabled is null)
+        {
+            try
+            {
+                hardwareEqEnabled = await hardwareEq.GetHardwareEqEnabledAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshHardwareEqTelemetry", ex);
+            }
+        }
+
+        await _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _suppressDirtyTracking = true;
+            try
+            {
+                if (batteryPercent.HasValue && isCharging.HasValue)
+                {
+                    DeviceDiagnostics.UpdateBatteryState(batteryPercent.Value, isCharging.Value);
+                }
+
+                if (hardwareMicMuted.HasValue)
+                {
+                    Microphone.IsHardwareMicMuted = hardwareMicMuted.Value;
+                    DeviceDiagnostics.UpdateHardwareMicMuteState(hardwareMicMuted.Value);
+                }
+
+                if (autoPowerOffMinutes.HasValue || voicePromptsEnabled.HasValue || hardwareEqEnabled.HasValue)
+                {
+                    DeviceDiagnostics.ApplyHardwareTelemetrySilently(
+                        autoPowerOffMinutes,
+                        voicePromptsEnabled,
+                        hardwareEqEnabled);
+                }
+
+                UpdateDriverPresentation();
+            }
+            finally
+            {
+                _suppressDirtyTracking = false;
+            }
+        }).ConfigureAwait(false);
+    }
+
+    private bool TryDiscoverPreferredDriver()
+    {
+        if (_driverDiscovery is null)
+        {
+            return false;
+        }
+
+        IHeadsetDriver? discovered = _driverDiscovery.DiscoverPreferredDriver();
+        if (discovered is null || discovered.GetType() == _activeDriver.GetType())
+        {
+            return false;
+        }
+
+        IHeadsetDriver previous = _activeDriver;
+        DetachDriverEvents(previous);
+        if (_ownsActiveDriver)
+        {
+            _ = previous.DisposeAsync();
+        }
+
+        _activeDriver = discovered;
+        _ownsActiveDriver = true;
+        lock (_driverStateGate)
+        {
+            _lastObservedConnectionState = _activeDriver.ConnectionState;
+        }
+
+        return true;
+    }
+
+    private void ApplyActiveDriverAudioTarget(IHeadsetDriver driver)
+    {
+        _audioEndpointService.SetAudioTarget(driver.AudioTarget);
+        _profileApplier.SetAudioTarget(driver.AudioTarget);
+    }
+
+    private void AttachDriverEvents(IHeadsetDriver driver)
+    {
+        driver.ConnectionChanged += OnDriverConnectionChanged;
+        driver.ConnectionStateChanged += OnDriverConnectionStateChanged;
+
+        if (driver is IBatteryMonitor batteryMonitor)
+        {
+            batteryMonitor.BatteryStatusChanged += OnDriverBatteryStatusChanged;
+            batteryMonitor.BatteryLevelChanged += OnDriverBatteryLevelChanged;
+        }
+
+        if (driver is IHardwareMicMuteMonitor micMuteMonitor)
+        {
+            micMuteMonitor.HardwareMicMuteChanged += OnDriverHardwareMicMuteChanged;
+        }
+    }
+
+    private void DetachDriverEvents(IHeadsetDriver driver)
+    {
+        driver.ConnectionChanged -= OnDriverConnectionChanged;
+        driver.ConnectionStateChanged -= OnDriverConnectionStateChanged;
+
+        if (driver is IBatteryMonitor batteryMonitor)
+        {
+            batteryMonitor.BatteryStatusChanged -= OnDriverBatteryStatusChanged;
+            batteryMonitor.BatteryLevelChanged -= OnDriverBatteryLevelChanged;
+        }
+
+        if (driver is IHardwareMicMuteMonitor micMuteMonitor)
+        {
+            micMuteMonitor.HardwareMicMuteChanged -= OnDriverHardwareMicMuteChanged;
+        }
     }
 
     private void RebuildTrayProfileItems()
@@ -875,7 +1219,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                string.Equals(baseline.HeSuViWavPath ?? string.Empty, current.HeSuViWavPath ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
                baseline.SidetoneEnabled == current.SidetoneEnabled &&
                baseline.SidetoneLevelPercent == current.SidetoneLevelPercent &&
-               baseline.AutoPowerOffMinutes == current.AutoPowerOffMinutes;
+               baseline.AutoPowerOffMinutes == current.AutoPowerOffMinutes &&
+               baseline.VoicePromptsEnabled == current.VoicePromptsEnabled &&
+               baseline.HardwareEqEnabled == current.HardwareEqEnabled;
     }
 
     private void ShowStatusBanner(string title, string message, bool isError)
@@ -930,7 +1276,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _disposed = true;
-        _activeDriver.ConnectionChanged -= OnDriverConnectionChanged;
+        DetachDriverEvents(_activeDriver);
+        if (_ownsActiveDriver)
+        {
+            _ = _activeDriver.DisposeAsync();
+        }
         _audioEndpointService.EndpointVolumeChanged -= OnEndpointVolumeChanged;
         _audioEndpointService.EndpointsChanged -= OnEndpointsChanged;
 

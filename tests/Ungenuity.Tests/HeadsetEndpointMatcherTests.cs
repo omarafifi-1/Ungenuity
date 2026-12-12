@@ -61,4 +61,51 @@ public sealed class HeadsetEndpointMatcherTests
 
         Assert.Null(missing);
     }
+
+    [Fact]
+    public void FindBestMatch_PreventsWiredAndWirelessEndpointNameCollisions()
+    {
+        var mixedEndpoints = new[]
+        {
+            new AudioEndpointInfo("w-1", "Headphones (HyperX Cloud III Wireless)", IsDefault: true),
+            new AudioEndpointInfo("sw-1", "Headphones (2- HyperX Cloud III S Wireless)", IsDefault: false),
+            new AudioEndpointInfo("s-1", "Headphones (HyperX Cloud III S)", IsDefault: false),
+            new AudioEndpointInfo("wired-1", "Headphones (2- HyperX Cloud III)", IsDefault: false),
+        };
+
+        // Searching for Wired must NEVER match Wireless / S Wireless / S even when Wireless is default.
+        AudioEndpointInfo? wiredMatch = HeadsetEndpointMatcher.FindBestMatch(
+            mixedEndpoints,
+            "HyperX Cloud III",
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(wiredMatch);
+        Assert.Equal("wired-1", wiredMatch.Id);
+
+        // Searching for Wireless must match only Wireless, never Wired or S Wireless.
+        AudioEndpointInfo? wirelessMatch = HeadsetEndpointMatcher.FindBestMatch(
+            mixedEndpoints,
+            "HyperX Cloud III Wireless",
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(wirelessMatch);
+        Assert.Equal("w-1", wirelessMatch.Id);
+
+        // Searching for S Wireless must match only S Wireless.
+        AudioEndpointInfo? sWirelessMatch = HeadsetEndpointMatcher.FindBestMatch(
+            mixedEndpoints,
+            "HyperX Cloud III S Wireless",
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(sWirelessMatch);
+        Assert.Equal("sw-1", sWirelessMatch.Id);
+
+        // When only Wireless is connected, Wired token must return null.
+        AudioEndpointInfo? onlyWireless = HeadsetEndpointMatcher.FindBestMatch(
+            [
+                new AudioEndpointInfo("w-1", "Headphones (HyperX Cloud III Wireless)", IsDefault: true),
+                new AudioEndpointInfo("sw-1", "Headphones (HyperX Cloud III S Wireless)", IsDefault: false),
+                new AudioEndpointInfo("unparen", "Headphones HyperX Cloud III Wireless", IsDefault: false),
+            ],
+            "HyperX Cloud III",
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.Null(onlyWireless);
+    }
 }

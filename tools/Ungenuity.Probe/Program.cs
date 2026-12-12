@@ -171,8 +171,15 @@ internal static class Program
 
                         case ProbeCommand.SetSidetoneLevel setLevel:
                             await sidetone.SetSidetoneLevelAsync(setLevel.Percent).ConfigureAwait(false);
-                            byte rawSent = Cloud3WiredPacketBuilder.PercentToRawGain(setLevel.Percent);
-                            Console.WriteLine($"Sidetone level set: {setLevel.Percent}% (raw 0x{rawSent:X2})");
+                            if (driver is Cloud3WiredDriver)
+                            {
+                                byte rawSent = Cloud3WiredPacketBuilder.PercentToRawGain(setLevel.Percent);
+                                Console.WriteLine($"Sidetone level set: {setLevel.Percent}% (raw 0x{rawSent:X2})");
+                            }
+                            else
+                            {
+                                Console.WriteLine($"Sidetone level set: {setLevel.Percent}%");
+                            }
                             break;
 
                         case ProbeCommand.GetSidetoneStatus:

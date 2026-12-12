@@ -11,7 +11,7 @@ namespace Ungenuity.Hardware.Hid.Registry;
 /// <summary>
 /// Maps USB (VendorId, ProductId) pairs to headset driver descriptors and factories.
 /// </summary>
-public sealed class HeadsetDriverRegistry
+public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
 {
     private readonly ConcurrentDictionary<(ushort VendorId, ushort ProductId), HeadsetDriverDescriptor> _descriptors = new();
 
@@ -119,5 +119,11 @@ public sealed class HeadsetDriverRegistry
         }
 
         return FindSupportedDescriptors(detected);
+    }
+
+    public IHeadsetDriver? DiscoverPreferredDriver()
+    {
+        var preferred = DiscoverConnectedHeadsets().FirstOrDefault();
+        return preferred is null ? null : CreateDriver(preferred.VendorId, preferred.ProductId);
     }
 }

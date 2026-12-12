@@ -33,6 +33,9 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly string? _rnNoiseDllPathOverride;
+    private string _playbackDeviceScope;
+    private string _captureDeviceScope;
+    private string _bareDeviceName = BareHeadsetName;
 
     public EqualizerApoConfigWriter()
         : this(equalizerApoRootOverride: null)
@@ -49,8 +52,8 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
             ? Path.GetFullPath(equalizerApoRootOverride.Trim())
             : ResolveEqualizerApoRoot();
 
-        PlaybackDeviceScope = ValidateDeviceScope(playbackDeviceScope, nameof(playbackDeviceScope));
-        CaptureDeviceScope = ValidateDeviceScope(captureDeviceScope, nameof(captureDeviceScope));
+        _playbackDeviceScope = ValidateDeviceScope(playbackDeviceScope, nameof(playbackDeviceScope), _bareDeviceName);
+        _captureDeviceScope = ValidateDeviceScope(captureDeviceScope, nameof(captureDeviceScope), _bareDeviceName);
         _rnNoiseDllPathOverride = string.IsNullOrWhiteSpace(rnNoiseDllPathOverride)
             ? null
             : rnNoiseDllPathOverride.Trim();
@@ -68,8 +71,36 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
     public string MasterConfigPath { get; }
     public string PlaybackConfigPath { get; }
     public string MicConfigPath { get; }
-    public string PlaybackDeviceScope { get; }
-    public string CaptureDeviceScope { get; }
+    public string PlaybackDeviceScope => Volatile.Read(ref _playbackDeviceScope);
+    public string CaptureDeviceScope => Volatile.Read(ref _captureDeviceScope);
+
+    public void SetAudioTarget(HeadsetAudioTarget audioTarget)
+    {
+        ArgumentNullException.ThrowIfNull(audioTarget);
+        ArgumentException.ThrowIfNullOrWhiteSpace(audioTarget.EndpointNameToken);
+
+        string bareName = audioTarget.EndpointNameToken.Trim();
+        string playbackScope = ValidateDeviceScope(
+            audioTarget.PlaybackApoDeviceScope,
+            nameof(audioTarget),
+            bareName);
+        string captureScope = ValidateDeviceScope(
+            audioTarget.CaptureApoDeviceScope,
+            nameof(audioTarget),
+            bareName);
+
+        _writeLock.Wait();
+        try
+        {
+            Volatile.Write(ref _bareDeviceName, bareName);
+            Volatile.Write(ref _playbackDeviceScope, playbackScope);
+            Volatile.Write(ref _captureDeviceScope, captureScope);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
 
     public static string ResolveEqualizerApoRoot(
         Func<string?>? registryInstallPathReader = null,
@@ -153,6 +184,7 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            content = BuildPlaybackConfigContent(eqProfile, spatialMode, heSuViWavPath);
             await AtomicFileWriter.WriteAllTextAsync(PlaybackConfigPath, content, cancellationToken).ConfigureAwait(false);
         }
         finally
@@ -182,16 +214,15 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        string playbackContent = BuildPlaybackConfigContent(
-            profile.EqProfile,
-            profile.SpatialMode,
-            profile.HeSuViWavPath);
-
         await _writeLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             EnsureMasterConfigIncludesLocked();
 
+            string playbackContent = BuildPlaybackConfigContent(
+                profile.EqProfile,
+                profile.SpatialMode,
+                profile.HeSuViWavPath);
             string? rnNoisePluginPath = profile.MicDspSettings.RnNoiseEnabled ? ResolveRnNoisePluginPath() : null;
             string micContent = BuildMicConfigContent(profile.MicDspSettings, rnNoisePluginPath);
 
@@ -220,8 +251,9 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
             .OrderBy(static b => b.FrequencyHz)
             .Select(static b => $"{FormatInvariant(b.FrequencyHz)} {FormatInvariant(b.GainDb)}");
 
+        string playbackScope = PlaybackDeviceScope;
         var sb = new StringBuilder();
-        sb.Append("Device: ").Append(PlaybackDeviceScope).Append("\r\n");
+        sb.Append("Device: ").Append(playbackScope).Append("\r\n");
         sb.Append("Preamp: ").Append(FormatInvariant(effectivePreampDb)).Append(" dB\r\n");
         sb.Append("GraphicEQ: ").Append(string.Join("; ", orderedBands)).Append("\r\n");
 
@@ -238,8 +270,9 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
     {
         ArgumentNullException.ThrowIfNull(micSettings);
 
+        string captureScope = CaptureDeviceScope;
         var sb = new StringBuilder();
-        sb.Append("Device: ").Append(CaptureDeviceScope).Append("\r\n");
+        sb.Append("Device: ").Append(captureScope).Append("\r\n");
 
         // Stage 1: RNNoise VST2 (never fabricate ChunkData if null/empty)
         if (micSettings.RnNoiseEnabled && !string.IsNullOrWhiteSpace(rnNoisePluginPath))
@@ -404,12 +437,14 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
         return string.Equals(target, includeFileName, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string ValidateDeviceScope(string scope, string paramName)
+    private static string ValidateDeviceScope(string scope, string paramName, string? bareDeviceName = null)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(scope, paramName);
         string trimmed = scope.Trim();
 
-        if (string.Equals(trimmed, BareHeadsetName, StringComparison.OrdinalIgnoreCase))
+        if (string.Equals(trimmed, BareHeadsetName, StringComparison.OrdinalIgnoreCase) ||
+            (!string.IsNullOrWhiteSpace(bareDeviceName) &&
+             string.Equals(trimmed, bareDeviceName.Trim(), StringComparison.OrdinalIgnoreCase)))
         {
             throw new ArgumentException(
                 $"Equalizer APO device scope '{trimmed}' must include the connector prefix " +

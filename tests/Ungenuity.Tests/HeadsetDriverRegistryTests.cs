@@ -1,5 +1,6 @@
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
 using Ungenuity.Hardware.Hid.Drivers;
 using Ungenuity.Hardware.Hid.Protocols;
 using Ungenuity.Hardware.Hid.Registry;
@@ -90,8 +91,15 @@ public sealed class HeadsetDriverRegistryTests
         public string DisplayName => "HyperX Cloud III Wireless (Mock)";
         public HeadsetCapabilities Capabilities =>
             HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.BatteryStatus;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState => HeadsetConnectionState.Disconnected;
         public bool IsConnected => false;
         public event EventHandler<bool>? ConnectionChanged
+        {
+            add { }
+            remove { }
+        }
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged
         {
             add { }
             remove { }

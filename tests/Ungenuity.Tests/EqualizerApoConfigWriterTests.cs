@@ -350,4 +350,31 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
         Assert.Contains("Filter: ON PK Fc 1000 Hz Gain 1.5 dB Q 1", mic, StringComparison.Ordinal);
         Assert.Empty(Directory.GetFiles(writer.ConfigDirectory, "*.tmp"));
     }
+
+    [Fact]
+    public async Task SetAudioTarget_UpdatesPlaybackAndCaptureApoScopesAndRejectsBareWirelessDeviceName()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        var wirelessTarget = new HeadsetAudioTarget(
+            EndpointNameToken: "HyperX Cloud III Wireless",
+            PlaybackApoDeviceScope: "Headphones HyperX Cloud III Wireless",
+            CaptureApoDeviceScope: "Microphone HyperX Cloud III Wireless",
+            SpatialDeviceId: @"HyperX Cloud III Wireless\Device\Headphones\Render");
+
+        writer.SetAudioTarget(wirelessTarget);
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("Wireless"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+
+        string playback = await File.ReadAllTextAsync(writer.PlaybackConfigPath);
+        string mic = await File.ReadAllTextAsync(writer.MicConfigPath);
+
+        Assert.StartsWith("Device: Headphones HyperX Cloud III Wireless\r\n", playback, StringComparison.Ordinal);
+        Assert.StartsWith("Device: Microphone HyperX Cloud III Wireless\r\n", mic, StringComparison.Ordinal);
+
+        Assert.Throws<ArgumentException>(() => writer.SetAudioTarget(
+            wirelessTarget with { PlaybackApoDeviceScope = "HyperX Cloud III Wireless" }));
+        Assert.Throws<ArgumentException>(() => writer.SetAudioTarget(
+            wirelessTarget with { CaptureApoDeviceScope = "HyperX Cloud III Wireless" }));
+    }
 }
