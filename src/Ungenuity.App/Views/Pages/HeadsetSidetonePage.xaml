@@ -347,8 +347,9 @@
                 <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
                     <TextBlock Text="On-Device Hardware EQ"
                                Style="{StaticResource CardTitleTextStyle}" />
-                    <TextBlock Text="Synchronize EQ curve to headset flash memory when enabled."
-                               Style="{StaticResource CardSubtitleTextStyle}" />
+                    <TextBlock Text="Synchronize EQ curve to headset flash memory when enabled. Clamped to ±8 dB; pauses software playback EQ while enabled."
+                               Style="{StaticResource CardSubtitleTextStyle}"
+                               TextWrapping="Wrap" />
                 </StackPanel>
                 <ui:ToggleSwitch Grid.Column="1"
                                  VerticalAlignment="Center"

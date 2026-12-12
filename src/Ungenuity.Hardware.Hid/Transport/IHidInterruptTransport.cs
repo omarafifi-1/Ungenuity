@@ -30,8 +30,9 @@ internal interface IHidInterruptTransport
         ushort productId,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength,
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId,
         [NotNullWhen(true)] out IHidInterruptStream? stream);
 
     bool IsInterruptDevicePresent(
@@ -39,7 +40,8 @@ internal interface IHidInterruptTransport
         ushort productId,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength,
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId,
         string? devicePath = null);
 }

@@ -11,6 +11,7 @@ using Ungenuity.Audio.Windows.Endpoints;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Audio.Windows.Spatial;
 using Ungenuity.Core.Interfaces;
+using Ungenuity.Hardware.Hid.Diagnostics;
 using Ungenuity.Hardware.Hid.Drivers;
 using Ungenuity.Hardware.Hid.Protocols;
 using Ungenuity.Hardware.Hid.Registry;
@@ -68,9 +69,10 @@ public partial class App : Application
                 _singleInstanceGuard = new SingleInstanceGuard();
             }
 
-            StartupLogger.Log($"SingleInstance resolved (IsPrimary={_singleInstanceGuard.IsPrimaryInstance}).");
+            bool hidTraceEnabled = e.Args.Any(a => string.Equals(a, "--hid-trace", StringComparison.OrdinalIgnoreCase));
+            StartupLogger.Log($"SingleInstance resolved (IsPrimary={_singleInstanceGuard.IsPrimaryInstance}, HidTrace={hidTraceEnabled}).");
 
-            _serviceProvider = BuildServiceProvider();
+            _serviceProvider = BuildServiceProvider(hidTraceEnabled);
             _mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
             _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
             MainWindow = _mainWindow;
@@ -116,21 +118,23 @@ public partial class App : Application
         base.OnExit(e);
     }
 
-    private static ServiceProvider BuildServiceProvider()
+    private static ServiceProvider BuildServiceProvider(bool hidTraceEnabled = false)
     {
         var services = new ServiceCollection();
 
-        // Hardware drivers & registry (never perform synchronous HID enumeration on the UI thread)
+        // Hardware drivers, trace logger & registry (never perform synchronous HID enumeration on the UI thread)
+        services.AddSingleton<IHidTraceLogger>(_ => new FileHidTraceLogger(enabled: hidTraceEnabled));
         services.AddSingleton<Cloud3WiredDriver>();
         services.AddSingleton(sp =>
         {
-            var registry = HeadsetDriverRegistry.CreateDefault();
+            var registry = HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>());
             registry.Register(
                 Cloud3WiredPacketBuilder.VendorId,
                 Cloud3WiredPacketBuilder.ProductId,
                 Cloud3WiredDriver.DefaultDisplayName,
                 Cloud3WiredDriver.SupportedCapabilities,
-                () => sp.GetRequiredService<Cloud3WiredDriver>());
+                () => sp.GetRequiredService<Cloud3WiredDriver>(),
+                priority: 0);
             return registry;
         });
         services.AddSingleton<IHeadsetDriver>(sp =>
@@ -170,7 +174,8 @@ public partial class App : Application
             sp.GetRequiredService<IWindowsStartupService>(),
             sp.GetRequiredService<IProfileApplierService>(),
             sp.GetRequiredService<IDispatcherService>(),
-            fileDialogService: sp.GetRequiredService<IFileDialogService>()));
+            fileDialogService: sp.GetRequiredService<IFileDialogService>(),
+            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>()));
         services.AddSingleton<MainViewModel>();
         services.AddSingleton<SoundEqPage>();
         services.AddSingleton<MicrophonePage>();

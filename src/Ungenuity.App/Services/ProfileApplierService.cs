@@ -33,7 +33,13 @@ public sealed class ProfileApplierService : IProfileApplierService
     {
         ArgumentNullException.ThrowIfNull(profile);
 
-        UserProfile effectiveProfile = eqBypassed
+        bool hardwareEqActive = profile.HardwareEqEnabled == true &&
+            driver is not null &&
+            driver.ConnectionState == HeadsetConnectionState.Connected &&
+            driver.Capabilities.HasFlag(HeadsetCapabilities.HardwareEq);
+
+        bool flattenSoftwareEq = eqBypassed || hardwareEqActive;
+        UserProfile effectiveDspProfile = flattenSoftwareEq
             ? profile with { EqProfile = EqProfile.CreateFlat(profile.EqProfile.Name) }
             : profile;
 
@@ -41,7 +47,7 @@ public sealed class ProfileApplierService : IProfileApplierService
         string? dspError = null;
         try
         {
-            await _dspConfigWriter.ApplyProfileAsync(effectiveProfile, cancellationToken).ConfigureAwait(false);
+            await _dspConfigWriter.ApplyProfileAsync(effectiveDspProfile, cancellationToken).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
         {
@@ -50,17 +56,21 @@ public sealed class ProfileApplierService : IProfileApplierService
         }
 
         SpatialSwitchResult spatialResult = await _spatialAudioService
-            .SetModeAsync(effectiveProfile.SpatialMode, cancellationToken)
+            .SetModeAsync(effectiveDspProfile.SpatialMode, cancellationToken)
             .ConfigureAwait(false);
+
+        EqProfile hardwareEqProfile = eqBypassed
+            ? EqProfile.CreateFlat(profile.EqProfile.Name)
+            : profile.EqProfile;
 
         HardwareApplyResult hardwareResult = await ApplyHardwareStateAsync(
             driver,
-            effectiveProfile.SidetoneEnabled,
-            effectiveProfile.SidetoneLevelPercent,
-            effectiveProfile.AutoPowerOffMinutes,
-            effectiveProfile.VoicePromptsEnabled,
-            effectiveProfile.HardwareEqEnabled,
-            effectiveProfile.EqProfile,
+            profile.SidetoneEnabled,
+            profile.SidetoneLevelPercent,
+            profile.AutoPowerOffMinutes,
+            profile.VoicePromptsEnabled,
+            profile.HardwareEqEnabled,
+            hardwareEqProfile,
             cancellationToken).ConfigureAwait(false);
 
         return new ProfileApplyResult(

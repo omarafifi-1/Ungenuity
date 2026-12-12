@@ -517,6 +517,34 @@ public sealed class MainViewModelTests
 
         Assert.Equal("64%", diag.HeaderBatteryOrStandbyLabel);
         Assert.Contains("(64%)", harness.MainViewModel.TrayToolTip, StringComparison.Ordinal);
+
+        // Default profile (HardwareEqEnabled == null) must NOT overwrite onboard EQ.
+        Assert.Empty(wirelessDriver.HardwareEqEnabledWrites);
+        Assert.Empty(wirelessDriver.HardwareEqProfileWrites);
+
+        // Enabling HardwareEq flattens software playback EQ while syncing slider edits to hardware.
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        harness.MainViewModel.AudioEq.Bands[0].GainDb = 4.0;
+        await WaitUntilAsync(() => harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.Equal(4.0, harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands[0].GainDb);
+
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        diag.HardwareEqEnabled = true;
+        await WaitUntilAsync(() =>
+            wirelessDriver.HardwareEqEnabledWrites.Count == 1 &&
+            wirelessDriver.HardwareEqProfileWrites.Count == 1 &&
+            harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.All(harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(4.0, wirelessDriver.HardwareEqProfileWrites.Last().Bands[0].GainDb);
+
+        // Dragging EQ slider while HardwareEq is enabled updates hardware EQ and keeps software playback EQ flat.
+        harness.DspWriter.AppliedPlaybackCalls.Clear();
+        harness.MainViewModel.AudioEq.Bands[1].GainDb = -3.0;
+        await WaitUntilAsync(() =>
+            wirelessDriver.HardwareEqProfileWrites.Count >= 2 &&
+            harness.DspWriter.AppliedPlaybackCalls.Count >= 1);
+        Assert.All(harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(-3.0, wirelessDriver.HardwareEqProfileWrites.Last().Bands[1].GainDb);
     }
 
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
@@ -837,6 +865,8 @@ public sealed class MainViewModelTests
 
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
+        public List<bool> HardwareEqEnabledWrites { get; } = [];
+        public List<EqProfile> HardwareEqProfileWrites { get; } = [];
 
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
@@ -921,11 +951,13 @@ public sealed class MainViewModelTests
         public bool? InitialHardwareMicMuted { get; set; }
         public int HardwareAutoPowerOffMinutes { get; set; } = 10;
         public bool HardwareVoicePromptsEnabled { get; set; }
-        public bool HardwareEqEnabled { get; set; }
+        public bool? HardwareEqEnabled { get; set; }
 
         public int ConnectCalls { get; private set; }
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
+        public List<bool> HardwareEqEnabledWrites { get; } = [];
+        public List<EqProfile> HardwareEqProfileWrites { get; } = [];
 
         public bool? IsHardwareMicMuted { get; private set; }
 
@@ -1001,13 +1033,18 @@ public sealed class MainViewModelTests
             HardwareVoicePromptsEnabled = enabled;
             return Task.CompletedTask;
         }
-        public Task<bool> GetHardwareEqEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(HardwareEqEnabled);
+        public Task<bool?> GetHardwareEqEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(HardwareEqEnabled);
         public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
         {
             HardwareEqEnabled = enabled;
+            HardwareEqEnabledWrites.Add(enabled);
             return Task.CompletedTask;
         }
-        public Task ApplyHardwareEqAsync(EqProfile eqProfile, CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task ApplyHardwareEqAsync(EqProfile eqProfile, CancellationToken cancellationToken = default)
+        {
+            HardwareEqProfileWrites.Add(eqProfile);
+            return Task.CompletedTask;
+        }
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }

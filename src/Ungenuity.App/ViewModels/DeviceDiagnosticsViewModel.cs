@@ -21,6 +21,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly IProfileApplierService _profileApplier;
     private readonly IDispatcherService _dispatcher;
     private readonly IFileDialogService? _fileDialogService;
+    private readonly IHidTraceLogger? _hidTraceLogger;
     private readonly TimeSpan _sidetoneDebounceDelay;
     private readonly Lock _debounceGate = new();
 
@@ -38,7 +39,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IProfileApplierService profileApplier,
         IDispatcherService dispatcher,
         TimeSpan? sidetoneDebounceDelay = null,
-        IFileDialogService? fileDialogService = null)
+        IFileDialogService? fileDialogService = null,
+        IHidTraceLogger? hidTraceLogger = null)
     {
         _prerequisitesChecker = prerequisitesChecker ?? throw new ArgumentNullException(nameof(prerequisitesChecker));
         _dspConfigWriter = dspConfigWriter ?? throw new ArgumentNullException(nameof(dspConfigWriter));
@@ -46,11 +48,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _fileDialogService = fileDialogService;
+        _hidTraceLogger = hidTraceLogger;
         _sidetoneDebounceDelay = sidetoneDebounceDelay ?? DefaultSidetoneDebounceDelay;
 
         DiagnosticWarnings = [];
         DeviceDisplayName = "No Headset";
         SidetoneUiPercent = 50;
+        HidTraceLoggingEnabled = _hidTraceLogger?.IsEnabled ?? false;
 
         _suppressStartupWrites = true;
         try
@@ -68,6 +72,15 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public Func<Task>? ReconnectRequested { get; set; }
 
     public Func<EqProfile?>? ActiveEqProfileProvider { get; set; }
+
+    public Func<Task>? HardwareEqStateAppliedCallback { get; set; }
+
+    public bool HasExplicitHardwareEqSelection { get; private set; }
+
+    public string HidTraceLogPathDisplay => _hidTraceLogger?.LogFilePath ?? Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "Ungenuity",
+        "hid-trace.log");
 
     public ObservableCollection<string> DiagnosticWarnings { get; }
 
@@ -112,6 +125,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     [ObservableProperty]
     public partial bool LaunchOnWindowsStartup { get; set; }
+
+    [ObservableProperty]
+    public partial bool HidTraceLoggingEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool IsEqualizerApoInstalled { get; set; }
@@ -186,9 +202,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
+        bool driverChanged = !ReferenceEquals(_activeDriver, driver);
         _activeDriver = driver;
         if (driver is null)
         {
+            HasExplicitHardwareEqSelection = false;
             ConnectionState = HeadsetConnectionState.Disconnected;
             IsConnected = false;
             DeviceDisplayName = "No Headset";
@@ -198,6 +216,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             IsCharging = false;
             IsHardwareMicMuted = false;
             return;
+        }
+
+        if (driverChanged)
+        {
+            HasExplicitHardwareEqSelection = false;
         }
 
         ConnectionState = driver.ConnectionState;
@@ -296,6 +319,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             if (profile.HardwareEqEnabled.HasValue)
             {
                 HardwareEqEnabled = profile.HardwareEqEnabled.Value;
+                HasExplicitHardwareEqSelection = true;
+            }
+            else
+            {
+                HardwareEqEnabled = false;
+                HasExplicitHardwareEqSelection = false;
             }
         }
         finally
@@ -548,7 +577,16 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             return;
         }
 
+        HasExplicitHardwareEqSelection = true;
         _ = ApplyHardwareEqNowAsync(value);
+    }
+
+    partial void OnHidTraceLoggingEnabledChanged(bool value)
+    {
+        if (_hidTraceLogger is not null)
+        {
+            _hidTraceLogger.IsEnabled = value;
+        }
     }
 
     partial void OnLaunchOnWindowsStartupChanged(bool value)
@@ -702,6 +740,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                 "Headset Hardware Error",
                 result.ErrorMessage ?? "Failed to update on-device hardware EQ setting.",
                 true));
+        }
+
+        if (HardwareEqStateAppliedCallback is not null)
+        {
+            await HardwareEqStateAppliedCallback().ConfigureAwait(false);
         }
     }
 

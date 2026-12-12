@@ -125,6 +125,17 @@ public sealed class CoreModelsTests
         Assert.Equal("Headphones HyperX Cloud III", HeadsetAudioTarget.Cloud3Wired.PlaybackApoDeviceScope);
         Assert.Equal("Microphone HyperX Cloud III", HeadsetAudioTarget.Cloud3Wired.CaptureApoDeviceScope);
         Assert.Equal(@"HyperX Cloud III\Device\Headphones\Render", HeadsetAudioTarget.Cloud3Wired.SpatialDeviceId);
+
+        Assert.Equal("HyperX Cloud III Wireless", HeadsetAudioTarget.Cloud3Wireless.EndpointNameToken);
+        Assert.Equal("Headphones HyperX Cloud III Wireless", HeadsetAudioTarget.Cloud3Wireless.PlaybackApoDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud III Wireless", HeadsetAudioTarget.Cloud3Wireless.CaptureApoDeviceScope);
+        Assert.Equal(@"HyperX Cloud III Wireless\Device\Headphones\Render", HeadsetAudioTarget.Cloud3Wireless.SpatialDeviceId);
+
+        Assert.Equal("HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.EndpointNameToken);
+        Assert.Equal("Headphones HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.PlaybackApoDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.CaptureApoDeviceScope);
+        Assert.Equal(@"HyperX Cloud III S Wireless\Device\Headphones\Render", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId);
+
         Assert.Equal(0, (int)HeadsetConnectionState.Disconnected);
         Assert.Equal(1, (int)HeadsetConnectionState.Standby);
         Assert.Equal(2, (int)HeadsetConnectionState.Connected);

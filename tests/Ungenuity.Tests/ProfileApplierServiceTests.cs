@@ -161,6 +161,71 @@ public sealed class ProfileApplierServiceTests
     }
 
     [Fact]
+    public async Task ApplyProfileAsync_WhenHardwareEqEnabledAndConnected_FlattensSoftwarePlaybackEqAndPreservesSpatialAndMic()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+        var wirelessDriver = new FakeWirelessHardwareDriver(
+            HeadsetCapabilities.HardwareEq | HeadsetCapabilities.VoicePrompts);
+
+        var boostedEq = new EqProfile(
+            "Bass",
+            PreampDb: -3.0,
+            Bands: EqProfile.DefaultBandFrequenciesHz.Select(f => new EqBand(f, 5.0)).ToArray());
+
+        var profile = new UserProfile(
+            Id: "bass",
+            Name: "Bass",
+            EqProfile: boostedEq,
+            MicDspSettings: new MicDspSettings(RnNoiseEnabled: true),
+            SpatialMode: SpatialMode.HeSuVi,
+            HeSuViWavPath: @"C:\hrtf.wav",
+            HardwareEqEnabled: true);
+
+        ProfileApplyResult result = await applier.ApplyProfileAsync(profile, wirelessDriver, eqBypassed: false);
+
+        Assert.True(result.DspSucceeded);
+        Assert.True(result.HardwareSucceeded);
+
+        // Equalizer APO receives flat software EQ while Spatial & Mic remain intact
+        var dspProfile = Assert.Single(dspWriter.AppliedProfiles);
+        Assert.Equal(0.0, dspProfile.EqProfile.PreampDb);
+        Assert.All(dspProfile.EqProfile.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(SpatialMode.HeSuVi, dspProfile.SpatialMode);
+        Assert.Equal(@"C:\hrtf.wav", dspProfile.HeSuViWavPath);
+        Assert.True(dspProfile.MicDspSettings.RnNoiseEnabled);
+
+        // Hardware receives the real boosted EQ curve
+        var hwEq = Assert.Single(wirelessDriver.HardwareEqProfileWrites);
+        Assert.All(hwEq.Bands, b => Assert.Equal(5.0, b.GainDb));
+    }
+
+    [Fact]
+    public async Task ApplyProfileAsync_WhenHardwareEqIsNull_MakesZeroHardwareEqCalls()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+        var wirelessDriver = new FakeWirelessHardwareDriver(HeadsetCapabilities.HardwareEq);
+
+        var profile = new UserProfile(
+            Id: "flat",
+            Name: "Flat",
+            EqProfile: new EqProfile("Flat", 0.0, EqProfile.DefaultBandFrequenciesHz.Select(f => new EqBand(f, 3.0)).ToArray()),
+            MicDspSettings: MicDspSettings.Default,
+            SpatialMode: SpatialMode.Off,
+            HardwareEqEnabled: null);
+
+        await applier.ApplyProfileAsync(profile, wirelessDriver, eqBypassed: false);
+
+        Assert.Empty(wirelessDriver.HardwareEqEnabledWrites);
+        Assert.Empty(wirelessDriver.HardwareEqProfileWrites);
+        var dspProfile = Assert.Single(dspWriter.AppliedProfiles);
+        Assert.All(dspProfile.EqProfile.Bands, b => Assert.Equal(3.0, b.GainDb));
+    }
+
+    [Fact]
     public async Task ApplyProfileAsync_HandlesDspPermissionErrorAndFailedSpatialGracefully()
     {
         var dspWriter = new FakeDspConfigWriter { ThrowOnWrite = new UnauthorizedAccessException("Access denied") };
@@ -354,7 +419,7 @@ public sealed class ProfileApplierServiceTests
             VoicePromptWrites.Add(enabled);
             return Task.CompletedTask;
         }
-        public Task<bool> GetHardwareEqEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult(false);
+        public Task<bool?> GetHardwareEqEnabledAsync(CancellationToken cancellationToken = default) => Task.FromResult<bool?>(false);
         public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken cancellationToken = default)
         {
             HardwareEqEnabledWrites.Add(enabled);

@@ -1,3 +1,5 @@
+using Ungenuity.Core.Interfaces;
+
 namespace Ungenuity.Hardware.Hid.Transport;
 
 /// <summary>
@@ -15,6 +17,8 @@ internal sealed class HidInterruptSession : IAsyncDisposable
     }
 
     private readonly IHidInterruptStream _stream;
+    private readonly IHidTraceLogger? _traceLogger;
+    private readonly string _deviceLabel;
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private readonly Lock _pendingGate = new();
     private readonly CancellationTokenSource _readerCts = new();
@@ -23,9 +27,14 @@ internal sealed class HidInterruptSession : IAsyncDisposable
     private PendingResponse? _pendingResponse;
     private int _disposing;
 
-    public HidInterruptSession(IHidInterruptStream stream)
+    public HidInterruptSession(
+        IHidInterruptStream stream,
+        IHidTraceLogger? traceLogger = null,
+        string? deviceLabel = null)
     {
         _stream = stream ?? throw new ArgumentNullException(nameof(stream));
+        _traceLogger = traceLogger;
+        _deviceLabel = string.IsNullOrWhiteSpace(deviceLabel) ? "HID" : deviceLabel.Trim();
         if (_stream.MaxInputReportLength < 1)
         {
             throw new ArgumentOutOfRangeException(nameof(stream), "MaxInputReportLength must be at least 1.");
@@ -40,6 +49,10 @@ internal sealed class HidInterruptSession : IAsyncDisposable
     }
 
     public string DevicePath => _stream.DevicePath;
+
+    public int MaxInputReportLength => _stream.MaxInputReportLength;
+
+    public int MaxOutputReportLength => _stream.MaxOutputReportLength;
 
     public event EventHandler<ReadOnlyMemory<byte>>? InputReportReceived;
 
@@ -66,7 +79,8 @@ internal sealed class HidInterruptSession : IAsyncDisposable
         byte[] requestReport,
         Func<ReadOnlyMemory<byte>, bool> responseMatcher,
         TimeSpan timeout,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default,
+        string? operationName = null)
     {
         ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposing) != 0, this);
         ArgumentNullException.ThrowIfNull(responseMatcher);
@@ -91,6 +105,11 @@ internal sealed class HidInterruptSession : IAsyncDisposable
 
             WriteReportLocked(paddedReport);
             return await pending.Completion.Task.WaitAsync(timeout, cancellationToken).ConfigureAwait(false);
+        }
+        catch (TimeoutException)
+        {
+            _traceLogger?.LogTimeout(_deviceLabel, operationName ?? $"Query 0x{paddedReport[0]:X2}", timeout);
+            throw;
         }
         finally
         {
@@ -165,6 +184,7 @@ internal sealed class HidInterruptSession : IAsyncDisposable
 
     private void WriteReportLocked(byte[] report)
     {
+        _traceLogger?.LogTx(_deviceLabel, report);
         try
         {
             _stream.Write(report);
@@ -220,6 +240,7 @@ internal sealed class HidInterruptSession : IAsyncDisposable
             // Always copy the received slice into a fresh array before matching or raising events
             // so subsequent reads can never race with async subscribers or awaiting callers.
             byte[] packet = readBuffer.AsSpan(0, bytesRead).ToArray();
+            _traceLogger?.LogRx(_deviceLabel, packet);
 
             if (TryCompletePendingQuery(packet))
             {

@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using HidSharp;
+using HidSharp.Reports;
 
 namespace Ungenuity.Hardware.Hid.Transport;
 
@@ -48,8 +49,9 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
         ushort productId,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength,
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId,
         [NotNullWhen(true)] out IHidInterruptStream? stream)
     {
         foreach (var device in FindMatchingDevices(
@@ -57,8 +59,9 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
             productId,
             usagePage,
             usage,
-            expectedInputReportLength,
-            expectedOutputReportLength))
+            minimumInputReportLength,
+            minimumOutputReportLength,
+            requiredReportId))
         {
             try
             {
@@ -99,8 +102,9 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
         ushort productId,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength,
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId,
         string? devicePath = null)
     {
         foreach (var device in FindMatchingDevices(
@@ -108,8 +112,9 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
             productId,
             usagePage,
             usage,
-            expectedInputReportLength,
-            expectedOutputReportLength))
+            minimumInputReportLength,
+            minimumOutputReportLength,
+            requiredReportId))
         {
             if (string.IsNullOrEmpty(devicePath) ||
                 string.Equals(device.DevicePath, devicePath, StringComparison.OrdinalIgnoreCase))
@@ -126,8 +131,9 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
         ushort productId,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength)
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId)
     {
         IEnumerable<HidDevice> candidates;
         try
@@ -139,48 +145,57 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
             yield break;
         }
 
+        var ranked = new List<(int Rank, HidDevice Device)>();
         foreach (var device in candidates)
         {
-            if (MatchesEndpoint(device, usagePage, usage, expectedInputReportLength, expectedOutputReportLength))
+            int rank = EvaluateEndpointRank(
+                device,
+                usagePage,
+                usage,
+                minimumInputReportLength,
+                minimumOutputReportLength,
+                requiredReportId);
+
+            if (rank >= 0)
             {
-                yield return device;
+                ranked.Add((rank, device));
             }
+        }
+
+        foreach (var entry in ranked.OrderBy(r => r.Rank))
+        {
+            yield return entry.Device;
         }
     }
 
-    private static bool MatchesEndpoint(
+    private static int EvaluateEndpointRank(
         HidDevice device,
         ushort usagePage,
         ushort usage,
-        int expectedInputReportLength,
-        int expectedOutputReportLength)
+        int minimumInputReportLength,
+        int minimumOutputReportLength,
+        byte? requiredReportId)
     {
         try
         {
             int maxIn = device.GetMaxInputReportLength();
             int maxOut = device.GetMaxOutputReportLength();
 
-            if (maxIn < 1 || maxOut < 1)
+            int minIn = Math.Max(1, minimumInputReportLength);
+            int minOut = Math.Max(1, minimumOutputReportLength);
+            if (maxIn < minIn || maxOut < minOut)
             {
-                return false;
+                return -1;
             }
 
-            if (expectedInputReportLength > 0 && maxIn != expectedInputReportLength)
-            {
-                return false;
-            }
-
-            if (expectedOutputReportLength > 0 && maxOut != expectedOutputReportLength)
-            {
-                return false;
-            }
-
-            var descriptor = device.GetReportDescriptor();
+            ReportDescriptor? descriptor = device.GetReportDescriptor();
             if (descriptor is null)
             {
-                return false;
+                return -1;
             }
 
+            bool hasExactUsage = false;
+            bool hasVendorUsage = false;
             foreach (var item in descriptor.DeviceItems)
             {
                 foreach (uint raw in item.Usages.GetAllValues())
@@ -189,17 +204,50 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
                     var itemUsage = (ushort)(raw & 0xFFFF);
                     if (itemUsagePage == usagePage && itemUsage == usage)
                     {
-                        return true;
+                        hasExactUsage = true;
+                    }
+                    else if (itemUsagePage >= 0xFF00 || itemUsagePage == 0x01C0)
+                    {
+                        hasVendorUsage = true;
                     }
                 }
+            }
+
+            bool declaresRequiredReportId = requiredReportId.HasValue &&
+                HasReportId(descriptor, requiredReportId.Value);
+
+            if (hasExactUsage && declaresRequiredReportId)
+            {
+                return 0;
+            }
+
+            if (hasExactUsage)
+            {
+                return 1;
+            }
+
+            if (hasVendorUsage && declaresRequiredReportId)
+            {
+                return 2;
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
         {
-            return false;
+            return -1;
         }
 
-        return false;
+        return -1;
+    }
+
+    private static bool HasReportId(ReportDescriptor descriptor, byte reportId)
+    {
+        bool hasOutput = descriptor.OutputReports.Any(r => r.ReportID == reportId);
+        if (hasOutput)
+        {
+            return true;
+        }
+
+        return descriptor.InputReports.Any(r => r.ReportID == reportId);
     }
 
     private void OnDeviceListChanged(object? sender, DeviceListChangedEventArgs e)

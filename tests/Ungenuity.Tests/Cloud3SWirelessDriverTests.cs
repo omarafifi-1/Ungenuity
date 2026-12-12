@@ -1,0 +1,342 @@
+using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
+using Ungenuity.Core.Capabilities;
+using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
+using Ungenuity.Hardware.Hid.Drivers;
+using Ungenuity.Hardware.Hid.Protocols;
+using Ungenuity.Hardware.Hid.Transport;
+
+namespace Ungenuity.Tests;
+
+public sealed class Cloud3SWirelessDriverTests
+{
+    [Fact]
+    public void DriverMetadata_AdvertisesVerifiedExperimentalCapabilitiesAndAudioTarget()
+    {
+        var transport = new FakeInterruptTransport();
+        var driver = new Cloud3SWirelessDriver(
+            transport,
+            preferredProductId: Cloud3SWirelessPacketBuilder.ProductIdRev1,
+            queryTimeout: TimeSpan.FromMilliseconds(100),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+
+        Assert.Equal(Cloud3SWirelessDriver.DefaultDisplayName, driver.DisplayName);
+        Assert.Equal(HeadsetAudioTarget.Cloud3SWireless, driver.AudioTarget);
+        Assert.Equal(
+            HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.BatteryStatus |
+            HeadsetCapabilities.AutoPowerOff |
+            HeadsetCapabilities.VoicePrompts |
+            HeadsetCapabilities.HardwareEq |
+            HeadsetCapabilities.HardwareMicMuteEvents |
+            HeadsetCapabilities.Experimental,
+            driver.Capabilities);
+        Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
+        Assert.IsAssignableFrom<IHardwareEqControl>(driver);
+        Assert.IsAssignableFrom<IVoicePromptControl>(driver);
+    }
+
+    [Fact]
+    public async Task ConnectAsync_When0xFFSentinelOrTimeout_TransitionsCleanlyToStandby()
+    {
+        var sentinelStream = new FakeInterruptStream(maxIn: 64, maxOut: 64);
+        sentinelStream.OnWriteAction = frame =>
+        {
+            if (frame[3] == 0x01 && frame[5] == Cloud3SWirelessPacketBuilder.CommandGetLink)
+            {
+                sentinelStream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02, 0xFF]);
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = sentinelStream, IsPresent = true };
+        await using var driver = new Cloud3SWirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(100),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+
+        await driver.ConnectAsync();
+        Assert.Equal(HeadsetConnectionState.Standby, driver.ConnectionState);
+        Assert.False(driver.IsConnected);
+    }
+
+    [Fact]
+    public async Task FullQueriesSetsAndHardwareEqLifecycle_BehaveCorrectlyWithSafeguards()
+    {
+        var stream = new FakeInterruptStream(maxIn: 65, maxOut: 65);
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[3] != Cloud3SWirelessPacketBuilder.RwGet)
+            {
+                return; // SET commands intentionally emit zero ACK replies
+            }
+
+            switch (frame[5])
+            {
+                case Cloud3SWirelessPacketBuilder.CommandGetLink:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02, 0x02]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, 91]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetCharging:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x48, 0x02]); // full
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x04, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetSidetone:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x16, 0x01]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetAutoPowerOff:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x4B, 0x04, 0xB0]); // 20m
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetVoicePrompts:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x14, 0x01]);
+                    break;
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = stream, IsPresent = true };
+        await using var driver = new Cloud3SWirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(200),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+
+        await driver.ConnectAsync();
+
+        Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
+        Assert.Equal(91, await driver.GetBatteryPercentAsync());
+        Assert.False(await driver.IsChargingAsync());
+        Assert.False(driver.IsHardwareMicMuted);
+        Assert.True(await driver.GetSidetoneEnabledAsync());
+        Assert.Equal(20, await driver.GetAutoPowerOffMinutesAsync());
+        Assert.True(await driver.GetVoicePromptsEnabledAsync());
+
+        // Safeguard #2: initially null so default profiles preserve existing onboard EQ
+        Assert.Null(await driver.GetHardwareEqEnabledAsync());
+
+        // SET writes via SendAsync without ACK
+        await driver.SetSidetoneEnabledAsync(false);
+        await driver.SetAutoPowerOffMinutesAsync(30);
+        await driver.SetVoicePromptsEnabledAsync(false);
+
+        Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x0D && r[6] == 0x00);
+        Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x4A && r[6] == 0x07 && r[7] == 0x08);
+        Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x0B && r[6] == 0x00);
+
+        // Apply 10-band hardware EQ (clamped to ±8 dB, depop on band 9)
+        stream.SentReports.Clear();
+        var eq = new EqProfile(
+            "Test",
+            PreampDb: 0,
+            Bands: EqProfile.DefaultBandFrequenciesHz.Select((f, idx) => new EqBand(f, idx == 0 ? 10.0 : -1.0)).ToArray());
+
+        await driver.ApplyHardwareEqAsync(eq);
+        Assert.True(await driver.GetHardwareEqEnabledAsync());
+        Assert.Equal(10, stream.SentReports.Count);
+        // Band 0 clamped to +8.0 dB = 0x0320, depop = 0
+        Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x5F, 0x00, 0x03, 0x20, 0x00], stream.SentReports[0][..10]);
+        // Band 9 = -1.0 dB = 0xFF9C, depop = 1
+        Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x5F, 0x09, 0xFF, 0x9C, 0x01], stream.SentReports[9][..10]);
+
+        // Disabling Hardware EQ explicitly writes 10 flat 0.0 dB packets
+        stream.SentReports.Clear();
+        await driver.SetHardwareEqEnabledAsync(false);
+        Assert.False(await driver.GetHardwareEqEnabledAsync());
+        Assert.Equal(10, stream.SentReports.Count);
+        for (int i = 0; i < 10; i++)
+        {
+            Assert.Equal(0x5F, stream.SentReports[i][5]);
+            Assert.Equal((byte)i, stream.SentReports[i][6]);
+            Assert.Equal(0x00, stream.SentReports[i][7]);
+            Assert.Equal(0x00, stream.SentReports[i][8]);
+            Assert.Equal(i == 9 ? (byte)0x01 : (byte)0x00, stream.SentReports[i][9]);
+        }
+    }
+
+    [Fact]
+    public async Task UnsolicitedNotifications_Handle0x0DAnd0x05AndStandbyTransitionOn0xFFBattery()
+    {
+        var stream = new FakeInterruptStream(maxIn: 64, maxOut: 64);
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[3] != Cloud3SWirelessPacketBuilder.RwGet)
+            {
+                return;
+            }
+
+            switch (frame[5])
+            {
+                case Cloud3SWirelessPacketBuilder.CommandGetLink:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02, 0x02]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, 80]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetCharging:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x48, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x04, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetVoicePrompts:
+                    // Interleaved 0x0D battery notification + 0x05 mute notification before reply
+                    stream.EnqueueInputReport([0x0D, 0x02, 0x03, 0x00, 1, 72]);
+                    stream.EnqueueInputReport([0x05, 0x02]);
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x14, 0x01]);
+                    break;
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = stream, IsPresent = true };
+        await using var driver = new Cloud3SWirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(500),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+
+        var batTcs = new TaskCompletionSource<int>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var muteTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        driver.BatteryLevelChanged += (_, lvl) =>
+        {
+            if (lvl == 72)
+            {
+                batTcs.TrySetResult(lvl);
+            }
+        };
+        driver.HardwareMicMuteChanged += (_, muted) =>
+        {
+            if (muted)
+            {
+                muteTcs.TrySetResult(muted);
+            }
+        };
+
+        await driver.ConnectAsync();
+
+        bool vp = await driver.GetVoicePromptsEnabledAsync();
+        Assert.True(vp);
+        Assert.Equal(72, await batTcs.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+        Assert.True(await muteTcs.Task.WaitAsync(TimeSpan.FromSeconds(2)));
+
+        // Query returning 0xFF sentinel transitions cleanly to Standby
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[5] == Cloud3SWirelessPacketBuilder.CommandGetBattery)
+            {
+                stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, 0xFF]);
+            }
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => driver.GetBatteryPercentAsync());
+        Assert.Equal(HeadsetConnectionState.Standby, driver.ConnectionState);
+    }
+
+    private sealed class FakeInterruptTransport : IHidInterruptTransport
+    {
+        public event EventHandler? DevicesChanged;
+        public FakeInterruptStream? CurrentStream { get; set; }
+        public bool IsPresent { get; set; }
+
+        public bool TryOpenInterruptStream(
+            ushort vendorId,
+            ushort productId,
+            ushort usagePage,
+            ushort usage,
+            int minimumInputReportLength,
+            int minimumOutputReportLength,
+            byte? requiredReportId,
+            [NotNullWhen(true)] out IHidInterruptStream? stream)
+        {
+            if (IsPresent && CurrentStream is not null)
+            {
+                stream = CurrentStream;
+                return true;
+            }
+
+            stream = null;
+            return false;
+        }
+
+        public bool IsInterruptDevicePresent(
+            ushort vendorId,
+            ushort productId,
+            ushort usagePage,
+            ushort usage,
+            int minimumInputReportLength,
+            int minimumOutputReportLength,
+            byte? requiredReportId,
+            string? devicePath = null) =>
+            IsPresent && CurrentStream is not null;
+
+        public void RaiseDevicesChanged() => DevicesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private sealed class FakeInterruptStream(int maxIn, int maxOut) : IHidInterruptStream
+    {
+        private readonly BlockingCollection<Func<byte[], int>> _readQueue = new();
+        private bool _disposed;
+
+        public string DevicePath => @"\\?\hid#vid_03f0&pid_06be&mi_03&col05#fake";
+        public int MaxInputReportLength => maxIn;
+        public int MaxOutputReportLength => maxOut;
+        public Action<byte[]>? OnWriteAction { get; set; }
+        public List<byte[]> SentReports { get; } = [];
+
+        public void EnqueueInputReport(byte[] payload)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _readQueue.Add(buffer =>
+            {
+                Array.Clear(buffer, 0, buffer.Length);
+                int count = Math.Min(payload.Length, buffer.Length);
+                Array.Copy(payload, 0, buffer, 0, count);
+                return buffer.Length;
+            });
+        }
+
+        public void Write(byte[] buffer)
+        {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var copy = (byte[])buffer.Clone();
+            SentReports.Add(copy);
+            OnWriteAction?.Invoke(copy);
+        }
+
+        public int Read(byte[] buffer, int offset, int count)
+        {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FakeInterruptStream));
+            }
+
+            try
+            {
+                if (_readQueue.TryTake(out var action, Timeout.Infinite))
+                {
+                    return action(buffer);
+                }
+            }
+            catch (InvalidOperationException) when (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(FakeInterruptStream));
+            }
+
+            throw new TimeoutException();
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            _readQueue.CompleteAdding();
+        }
+    }
+}

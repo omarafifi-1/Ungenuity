@@ -261,7 +261,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null,
             AutoPowerOffMinutes: DeviceDiagnostics.SupportsAutoPowerOff ? DeviceDiagnostics.AutoPowerOffMinutes : null,
             VoicePromptsEnabled: DeviceDiagnostics.SupportsVoicePrompts ? DeviceDiagnostics.VoicePromptsEnabled : null,
-            HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq ? DeviceDiagnostics.HardwareEqEnabled : null);
+            HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq && DeviceDiagnostics.HasExplicitHardwareEqSelection
+                ? DeviceDiagnostics.HardwareEqEnabled
+                : null);
 
         await _profileStore.SaveAsync(created).ConfigureAwait(false);
         await _profileStore.SetActiveProfileIdAsync(created.Id).ConfigureAwait(false);
@@ -452,7 +454,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SidetoneLevelPercent: DeviceDiagnostics.SupportsSidetoneLevel ? 50 : null,
                 AutoPowerOffMinutes: DeviceDiagnostics.SupportsAutoPowerOff ? DeviceDiagnostics.AutoPowerOffMinutes : null,
                 VoicePromptsEnabled: DeviceDiagnostics.SupportsVoicePrompts ? DeviceDiagnostics.VoicePromptsEnabled : null,
-                HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq ? DeviceDiagnostics.HardwareEqEnabled : null);
+                HardwareEqEnabled: DeviceDiagnostics.SupportsHardwareEq && DeviceDiagnostics.HasExplicitHardwareEqSelection
+                    ? DeviceDiagnostics.HardwareEqEnabled
+                    : null);
 
         await _profileStore.SaveAsync(resetProfile).ConfigureAwait(false);
 
@@ -654,7 +658,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             VoicePromptsEnabled = DeviceDiagnostics.SupportsVoicePrompts
                 ? DeviceDiagnostics.VoicePromptsEnabled
                 : baseline.VoicePromptsEnabled,
-            HardwareEqEnabled = DeviceDiagnostics.SupportsHardwareEq
+            HardwareEqEnabled = DeviceDiagnostics.SupportsHardwareEq &&
+                                (baseline.HardwareEqEnabled.HasValue || DeviceDiagnostics.HasExplicitHardwareEqSelection)
                 ? DeviceDiagnostics.HardwareEqEnabled
                 : baseline.HardwareEqEnabled,
         };
@@ -671,6 +676,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void WireChildViewModels()
     {
         AudioEq.SpatialContextProvider = () => (SpatialAudio.SelectedMode, SpatialAudio.HeSuViWavPath);
+        AudioEq.IsHardwareEqActiveProvider = IsHardwareEqActiveForConnectedDriver;
+        AudioEq.HardwareEqProfileSync = SyncHardwareEqProfileAsync;
         AudioEq.StatusReporter = ShowStatusBanner;
         Microphone.StatusReporter = ShowStatusBanner;
         DeviceDiagnostics.StatusReporter = ShowStatusBanner;
@@ -687,6 +694,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         DeviceDiagnostics.ReconnectRequested = ReconnectHeadsetAsync;
         DeviceDiagnostics.ActiveEqProfileProvider = () => AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active");
+        DeviceDiagnostics.HardwareEqStateAppliedCallback = () => AudioEq.FlushPendingEqAsync(syncHardwareEq: false);
 
         SpatialAudio.SpatialSettingsChanged = async (mode, wavPath) =>
         {
@@ -699,7 +707,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active"),
                     mode,
                     wavPath,
-                    AudioEq.IsEqBypassed)
+                    AudioEq.IsEqBypassed || IsHardwareEqActiveForConnectedDriver())
                 .ConfigureAwait(false);
 
             await _dispatcher.InvokeAsync(() =>
@@ -808,6 +816,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             UpdateDriverPresentation();
         });
+
+        if (_initialized && newState != HeadsetConnectionState.Connected &&
+            DeviceDiagnostics.SupportsHardwareEq && DeviceDiagnostics.HardwareEqEnabled)
+        {
+            _ = AudioEq.FlushPendingEqAsync(syncHardwareEq: false);
+        }
 
         if (_initialized && newState == HeadsetConnectionState.Connected)
         {
@@ -1070,6 +1084,39 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 _suppressDirtyTracking = false;
             }
         }).ConfigureAwait(false);
+    }
+
+    private bool IsHardwareEqActiveForConnectedDriver() =>
+        DeviceDiagnostics.SupportsHardwareEq &&
+        DeviceDiagnostics.HardwareEqEnabled &&
+        _activeDriver.ConnectionState == HeadsetConnectionState.Connected;
+
+    private async Task SyncHardwareEqProfileAsync(EqProfile eqProfile, CancellationToken cancellationToken)
+    {
+        if (!IsHardwareEqActiveForConnectedDriver())
+        {
+            return;
+        }
+
+        HardwareApplyResult result = await _profileApplier
+            .ApplyHardwareStateAsync(
+                _activeDriver,
+                sidetoneEnabled: null,
+                sidetoneUiPercent: null,
+                autoPowerOffMinutes: null,
+                voicePromptsEnabled: null,
+                hardwareEqEnabled: true,
+                hardwareEqProfile: eqProfile,
+                cancellationToken: cancellationToken)
+            .ConfigureAwait(false);
+
+        if (!result.Succeeded)
+        {
+            _dispatcher.Invoke(() => ShowStatusBanner(
+                "Headset Hardware Error",
+                result.ErrorMessage ?? "Failed to update on-device hardware EQ curve.",
+                isError: true));
+        }
     }
 
     private bool TryDiscoverPreferredDriver()

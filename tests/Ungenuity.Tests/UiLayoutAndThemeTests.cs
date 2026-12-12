@@ -623,7 +623,7 @@ public sealed class UiLayoutAndThemeTests
         public Task SetAutoPowerOffMinutesAsync(int minutes, CancellationToken ct = default) => Task.CompletedTask;
         public Task<bool> GetVoicePromptsEnabledAsync(CancellationToken ct = default) => Task.FromResult(true);
         public Task SetVoicePromptsEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
-        public Task<bool> GetHardwareEqEnabledAsync(CancellationToken ct = default) => Task.FromResult(false);
+        public Task<bool?> GetHardwareEqEnabledAsync(CancellationToken ct = default) => Task.FromResult<bool?>(false);
         public Task SetHardwareEqEnabledAsync(bool enabled, CancellationToken ct = default) => Task.CompletedTask;
         public Task ApplyHardwareEqAsync(EqProfile eqProfile, CancellationToken ct = default) => Task.CompletedTask;
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;

@@ -15,7 +15,7 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
 {
     private readonly ConcurrentDictionary<(ushort VendorId, ushort ProductId), HeadsetDriverDescriptor> _descriptors = new();
 
-    public HeadsetDriverRegistry(bool registerDefaults = true)
+    public HeadsetDriverRegistry(bool registerDefaults = true, IHidTraceLogger? traceLogger = null)
     {
         if (registerDefaults)
         {
@@ -24,11 +24,45 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
                 Cloud3WiredPacketBuilder.ProductId,
                 Cloud3WiredDriver.DefaultDisplayName,
                 Cloud3WiredDriver.SupportedCapabilities,
-                static () => new Cloud3WiredDriver());
+                static () => new Cloud3WiredDriver(),
+                priority: 0);
+
+            Register(
+                Cloud3SWirelessPacketBuilder.VendorId,
+                Cloud3SWirelessPacketBuilder.ProductIdRev1,
+                Cloud3SWirelessDriver.DefaultDisplayName,
+                Cloud3SWirelessDriver.SupportedCapabilities,
+                () => new Cloud3SWirelessDriver(Cloud3SWirelessPacketBuilder.ProductIdRev1, traceLogger),
+                priority: 10);
+
+            Register(
+                Cloud3SWirelessPacketBuilder.VendorId,
+                Cloud3SWirelessPacketBuilder.ProductIdRev2,
+                Cloud3SWirelessDriver.DefaultDisplayName,
+                Cloud3SWirelessDriver.SupportedCapabilities,
+                () => new Cloud3SWirelessDriver(Cloud3SWirelessPacketBuilder.ProductIdRev2, traceLogger),
+                priority: 11);
+
+            Register(
+                Cloud3WirelessPacketBuilder.VendorId,
+                Cloud3WirelessPacketBuilder.ProductIdPrimary,
+                Cloud3WirelessDriver.DefaultDisplayName,
+                Cloud3WirelessDriver.SupportedCapabilities,
+                () => new Cloud3WirelessDriver(Cloud3WirelessPacketBuilder.ProductIdPrimary, traceLogger),
+                priority: 20);
+
+            Register(
+                Cloud3WirelessPacketBuilder.VendorId,
+                Cloud3WirelessPacketBuilder.ProductIdSecondary,
+                Cloud3WirelessDriver.DefaultDisplayName,
+                Cloud3WirelessDriver.SupportedCapabilities,
+                () => new Cloud3WirelessDriver(Cloud3WirelessPacketBuilder.ProductIdSecondary, traceLogger),
+                priority: 21);
         }
     }
 
-    public static HeadsetDriverRegistry CreateDefault() => new(registerDefaults: true);
+    public static HeadsetDriverRegistry CreateDefault(IHidTraceLogger? traceLogger = null) =>
+        new(registerDefaults: true, traceLogger: traceLogger);
 
     public IReadOnlyCollection<HeadsetDriverDescriptor> RegisteredDescriptors =>
         _descriptors.Values.ToArray();
@@ -47,8 +81,9 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
         ushort productId,
         string modelName,
         HeadsetCapabilities capabilities,
-        Func<IHeadsetDriver> factory) =>
-        Register(new HeadsetDriverDescriptor(vendorId, productId, modelName, capabilities, factory));
+        Func<IHeadsetDriver> factory,
+        int priority = 100) =>
+        Register(new HeadsetDriverDescriptor(vendorId, productId, modelName, capabilities, factory, priority));
 
     public bool IsSupported(ushort vendorId, ushort productId) =>
         _descriptors.ContainsKey((vendorId, productId));
@@ -92,17 +127,22 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
         ArgumentNullException.ThrowIfNull(detectedDevices);
 
         var seen = new HashSet<(ushort VendorId, ushort ProductId)>();
-        var matches = new List<HeadsetDriverDescriptor>();
+        var matches = new List<(int Order, HeadsetDriverDescriptor Descriptor)>();
+        int order = 0;
 
         foreach (var key in detectedDevices)
         {
             if (seen.Add(key) && _descriptors.TryGetValue(key, out var descriptor))
             {
-                matches.Add(descriptor);
+                matches.Add((order++, descriptor));
             }
         }
 
-        return matches;
+        return matches
+            .OrderBy(m => m.Descriptor.Priority)
+            .ThenBy(m => m.Order)
+            .Select(m => m.Descriptor)
+            .ToArray();
     }
 
     public IReadOnlyList<HeadsetDriverDescriptor> DiscoverConnectedHeadsets()
