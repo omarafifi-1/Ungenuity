@@ -23,8 +23,7 @@ public sealed class Cloud3WirelessDriver
         HeadsetCapabilities.SidetoneToggle |
         HeadsetCapabilities.BatteryStatus |
         HeadsetCapabilities.AutoPowerOff |
-        HeadsetCapabilities.HardwareMicMuteEvents |
-        HeadsetCapabilities.Experimental;
+        HeadsetCapabilities.HardwareMicMuteEvents;
 
     private static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromMilliseconds(900);
     private static readonly TimeSpan DefaultFallbackPollInterval = TimeSpan.FromSeconds(60);

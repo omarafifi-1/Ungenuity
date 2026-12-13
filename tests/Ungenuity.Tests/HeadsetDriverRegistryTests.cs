@@ -104,14 +104,14 @@ public sealed class HeadsetDriverRegistryTests
         foreach (ushort wirelessPid in new ushort[] { 0x05B7, 0x0C9D })
         {
             var wireless = Assert.IsType<Cloud3WirelessDriver>(registry.CreateDriver(0x03F0, wirelessPid));
-            Assert.True(wireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
+            Assert.False(wireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
             Assert.Equal(HeadsetAudioTarget.Cloud3Wireless, wireless.AudioTarget);
         }
 
         foreach (ushort sPid in new ushort[] { 0x06BE, 0x02CC })
         {
             var sWireless = Assert.IsType<Cloud3SWirelessDriver>(registry.CreateDriver(0x03F0, sPid));
-            Assert.True(sWireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
+            Assert.False(sWireless.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
             Assert.Equal(HeadsetAudioTarget.Cloud3SWireless, sWireless.AudioTarget);
         }
 

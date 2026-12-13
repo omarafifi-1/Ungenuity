@@ -28,8 +28,7 @@ public sealed class Cloud3SWirelessDriver
         HeadsetCapabilities.AutoPowerOff |
         HeadsetCapabilities.VoicePrompts |
         HeadsetCapabilities.HardwareEq |
-        HeadsetCapabilities.HardwareMicMuteEvents |
-        HeadsetCapabilities.Experimental;
+        HeadsetCapabilities.HardwareMicMuteEvents;
 
     private static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromMilliseconds(900);
     private static readonly TimeSpan DefaultInterWriteDelay = TimeSpan.FromMilliseconds(Cloud3SWirelessPacketBuilder.DefaultInterWriteDelayMs);

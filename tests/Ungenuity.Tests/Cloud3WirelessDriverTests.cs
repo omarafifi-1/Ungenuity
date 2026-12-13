@@ -12,7 +12,7 @@ namespace Ungenuity.Tests;
 public sealed class Cloud3WirelessDriverTests
 {
     [Fact]
-    public void DriverMetadata_AdvertisesVerifiedExperimentalCapabilitiesAndAudioTarget()
+    public void DriverMetadata_AdvertisesVerifiedCapabilitiesAndAudioTarget()
     {
         var transport = new FakeInterruptTransport();
         var driver = new Cloud3WirelessDriver(
@@ -27,9 +27,9 @@ public sealed class Cloud3WirelessDriverTests
             HeadsetCapabilities.SidetoneToggle |
             HeadsetCapabilities.BatteryStatus |
             HeadsetCapabilities.AutoPowerOff |
-            HeadsetCapabilities.HardwareMicMuteEvents |
-            HeadsetCapabilities.Experimental,
+            HeadsetCapabilities.HardwareMicMuteEvents,
             driver.Capabilities);
+        Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.VoicePrompts));
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.HardwareEq));

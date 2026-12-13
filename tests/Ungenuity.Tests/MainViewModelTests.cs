@@ -597,6 +597,26 @@ public sealed class MainViewModelTests
             harness.DspWriter.AppliedMicCalls.Count > micWritesBefore);
     }
 
+    [Fact]
+    public async Task IsExperimentalDriver_ReflectsExperimentalCapabilityFlag()
+    {
+        var stableDriver = new FakeWirelessDriver(HeadsetAudioTarget.Cloud3SWireless, isExperimental: false);
+        using var stableHarness = new TestHarness(
+            stableDriver.Capabilities,
+            customDriver: stableDriver,
+            driverDiscovery: new StubDiscovery(stableDriver));
+        await stableHarness.MainViewModel.InitializeAsync();
+        Assert.False(stableHarness.MainViewModel.DeviceDiagnostics.IsExperimentalDriver);
+
+        var experimentalDriver = new FakeWirelessDriver(HeadsetAudioTarget.Cloud3SWireless, isExperimental: true);
+        using var experimentalHarness = new TestHarness(
+            experimentalDriver.Capabilities,
+            customDriver: experimentalDriver,
+            driverDiscovery: new StubDiscovery(experimentalDriver));
+        await experimentalHarness.MainViewModel.InitializeAsync();
+        Assert.True(experimentalHarness.MainViewModel.DeviceDiagnostics.IsExperimentalDriver);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -982,7 +1002,7 @@ public sealed class MainViewModelTests
         public IHeadsetDriver? DiscoverPreferredDriver() => preferred;
     }
 
-    private sealed class FakeWirelessDriver(HeadsetAudioTarget audioTarget)
+    private sealed class FakeWirelessDriver(HeadsetAudioTarget audioTarget, bool isExperimental = false)
         : IHeadsetDriver,
           ISidetoneControl,
           IBatteryMonitor,
@@ -1002,7 +1022,7 @@ public sealed class MainViewModelTests
             HeadsetCapabilities.VoicePrompts |
             HeadsetCapabilities.HardwareEq |
             HeadsetCapabilities.HardwareMicMuteEvents |
-            HeadsetCapabilities.Experimental;
+            (isExperimental ? HeadsetCapabilities.Experimental : HeadsetCapabilities.None);
 
         public HeadsetAudioTarget AudioTarget { get; } = audioTarget;
         public HeadsetConnectionState ConnectionState => _state;
