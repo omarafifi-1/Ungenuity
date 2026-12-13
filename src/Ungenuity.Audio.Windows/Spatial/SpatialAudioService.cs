@@ -13,7 +13,8 @@ public sealed class SpatialAudioService : ISpatialAudioService
 
     private readonly IProcessRunner _processRunner;
     private readonly string? _configuredExecutablePath;
-    private string _deviceId;
+    private string _fallbackDeviceId;
+    private string? _resolvedPlaybackDeviceId;
     private readonly string _appBaseDirectory;
     private readonly string _localAppDataDirectory;
     private readonly string? _pathEnvironmentVariable;
@@ -41,7 +42,7 @@ public sealed class SpatialAudioService : ISpatialAudioService
         _configuredExecutablePath = string.IsNullOrWhiteSpace(configuredExecutablePath)
             ? null
             : configuredExecutablePath.Trim();
-        _deviceId = deviceId.Trim();
+        _fallbackDeviceId = deviceId.Trim();
         _appBaseDirectory = string.IsNullOrWhiteSpace(appBaseDirectory)
             ? AppContext.BaseDirectory
             : appBaseDirectory.Trim();
@@ -52,14 +53,24 @@ public sealed class SpatialAudioService : ISpatialAudioService
         _fileExists = fileExists ?? File.Exists;
     }
 
-    public string DeviceId => Volatile.Read(ref _deviceId);
+    public string DeviceId => Volatile.Read(ref _resolvedPlaybackDeviceId) ?? Volatile.Read(ref _fallbackDeviceId);
 
     public void SetAudioTarget(HeadsetAudioTarget audioTarget)
     {
         ArgumentNullException.ThrowIfNull(audioTarget);
         ArgumentException.ThrowIfNullOrWhiteSpace(audioTarget.SpatialDeviceId);
 
-        Volatile.Write(ref _deviceId, audioTarget.SpatialDeviceId.Trim());
+        Volatile.Write(ref _fallbackDeviceId, audioTarget.SpatialDeviceId.Trim());
+        Volatile.Write(ref _resolvedPlaybackDeviceId, null);
+    }
+
+    public void SetResolvedPlaybackEndpoint(AudioEndpointInfo? playbackEndpoint)
+    {
+        string? resolvedId = playbackEndpoint is not null && AudioEndpointInfo.IsMmDeviceId(playbackEndpoint.Id)
+            ? playbackEndpoint.Id.Trim()
+            : null;
+
+        Volatile.Write(ref _resolvedPlaybackDeviceId, resolvedId);
     }
 
     public string? ResolveExecutablePath()

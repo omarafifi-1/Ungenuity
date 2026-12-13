@@ -18,12 +18,49 @@ public static class HeadsetEndpointMatcher
         ArgumentException.ThrowIfNullOrWhiteSpace(connectorToken);
 
         string normalizedToken = headsetNameToken.Trim();
+        AudioEndpointInfo? interfaceDefaultWithConnector = null;
+        AudioEndpointInfo? interfaceDefault = null;
+        AudioEndpointInfo? interfaceWithConnector = null;
+        AudioEndpointInfo? interfaceAny = null;
+
+        AudioEndpointInfo? friendlyDefaultWithConnector = null;
         AudioEndpointInfo? exactNonDefault = null;
         AudioEndpointInfo? nameOnlyDefault = null;
         AudioEndpointInfo? nameOnlyNonDefault = null;
 
         foreach (var endpoint in endpoints)
         {
+            if (!string.IsNullOrWhiteSpace(endpoint.DeviceInterfaceFriendlyName))
+            {
+                string normalizedInterface = StripNumericEnumerationPrefix(endpoint.DeviceInterfaceFriendlyName);
+                if (!string.Equals(normalizedInterface, normalizedToken, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                bool hasConnectorInFriendly = !string.IsNullOrWhiteSpace(endpoint.FriendlyName) &&
+                    endpoint.FriendlyName.Contains(connectorToken, StringComparison.OrdinalIgnoreCase);
+
+                if (endpoint.IsDefault && hasConnectorInFriendly)
+                {
+                    interfaceDefaultWithConnector ??= endpoint;
+                }
+                else if (endpoint.IsDefault)
+                {
+                    interfaceDefault ??= endpoint;
+                }
+                else if (hasConnectorInFriendly)
+                {
+                    interfaceWithConnector ??= endpoint;
+                }
+                else
+                {
+                    interfaceAny ??= endpoint;
+                }
+
+                continue;
+            }
+
             if (string.IsNullOrWhiteSpace(endpoint.FriendlyName))
             {
                 continue;
@@ -39,10 +76,12 @@ public static class HeadsetEndpointMatcher
             {
                 if (endpoint.IsDefault)
                 {
-                    return endpoint;
+                    friendlyDefaultWithConnector ??= endpoint;
                 }
-
-                exactNonDefault ??= endpoint;
+                else
+                {
+                    exactNonDefault ??= endpoint;
+                }
             }
             else if (endpoint.IsDefault)
             {
@@ -54,7 +93,14 @@ public static class HeadsetEndpointMatcher
             }
         }
 
-        return exactNonDefault ?? nameOnlyDefault ?? nameOnlyNonDefault;
+        return interfaceDefaultWithConnector
+            ?? interfaceDefault
+            ?? interfaceWithConnector
+            ?? interfaceAny
+            ?? friendlyDefaultWithConnector
+            ?? exactNonDefault
+            ?? nameOnlyDefault
+            ?? nameOnlyNonDefault;
     }
 
     internal static bool MatchesExactDeviceName(

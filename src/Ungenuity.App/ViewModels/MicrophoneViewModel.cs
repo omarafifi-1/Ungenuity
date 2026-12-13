@@ -97,11 +97,11 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     public string HighGainDisplay => FormatDb(HighGainDb);
     public string GainDbDisplay => FormatDb(GainDb);
 
-    public async Task RefreshCaptureEndpointAsync(CancellationToken cancellationToken = default)
+    public async Task<AudioEndpointInfo?> RefreshCaptureEndpointAsync(CancellationToken cancellationToken = default)
     {
         if (_disposed)
         {
-            return;
+            return null;
         }
 
         AudioEndpointInfo? endpoint = await _audioEndpointService
@@ -125,7 +125,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
                     _suppressEndpointWrites = false;
                 }
             }).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         float volumeScalar = await _audioEndpointService
@@ -151,6 +151,8 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
                 _suppressEndpointWrites = false;
             }
         }).ConfigureAwait(false);
+
+        return endpoint;
     }
 
     public void HandleVolumeChanged(AudioVolumeChangedEventArgs e)

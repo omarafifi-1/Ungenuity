@@ -132,9 +132,25 @@ public sealed class CoreModelsTests
         Assert.Equal(@"HyperX Cloud III Wireless\Device\Headphones\Render", HeadsetAudioTarget.Cloud3Wireless.SpatialDeviceId);
 
         Assert.Equal("HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.EndpointNameToken);
-        Assert.Equal("Headphones HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.PlaybackApoDeviceScope);
+        Assert.Equal("Speakers HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.PlaybackApoDeviceScope);
         Assert.Equal("Microphone HyperX Cloud III S Wireless", HeadsetAudioTarget.Cloud3SWireless.CaptureApoDeviceScope);
-        Assert.Equal(@"HyperX Cloud III S Wireless\Device\Headphones\Render", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId);
+        Assert.Equal(@"HyperX Cloud III S Wireless\Device\Speakers\Render", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId);
+
+        var mmEndpoint = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{2b61f443-350a-4a04-869f-c318b3878296}",
+            "Speakers (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+        Assert.Equal("{2b61f443-350a-4a04-869f-c318b3878296}", mmEndpoint.EndpointGuid);
+        Assert.Equal("HyperX Cloud III S Wireless", mmEndpoint.DeviceInterfaceFriendlyName);
+        Assert.True(AudioEndpointInfo.IsMmDeviceId(mmEndpoint.Id));
+
+        var legacyEndpoint = new AudioEndpointInfo("pb-1", "Headphones (HyperX Cloud III)", IsDefault: true);
+        Assert.Null(legacyEndpoint.EndpointGuid);
+        Assert.Null(legacyEndpoint.DeviceInterfaceFriendlyName);
+        Assert.False(AudioEndpointInfo.IsMmDeviceId(legacyEndpoint.Id));
+        Assert.Null(AudioEndpointInfo.ExtractEndpointGuid(null));
+        Assert.Null(AudioEndpointInfo.ExtractEndpointGuid("{0.0.0.00000000}.not-a-guid"));
 
         Assert.Equal(0, (int)HeadsetConnectionState.Disconnected);
         Assert.Equal(1, (int)HeadsetConnectionState.Standby);

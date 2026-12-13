@@ -241,8 +241,11 @@ internal static class Program
                     HeadsetEndpointMatcher.CaptureConnectorToken);
 
                 Console.WriteLine(
-                    $"  Target \"{target.EndpointNameToken}\": " +
-                    $"Playback={pb?.FriendlyName ?? "(none)"} | Capture={cap?.FriendlyName ?? "(none)"}");
+                    $"  Target \"{target.EndpointNameToken}\":");
+                Console.WriteLine(
+                    $"    Playback: FriendlyName=\"{pb?.FriendlyName ?? "(none)"}\" InterfaceName=\"{pb?.DeviceInterfaceFriendlyName ?? "(none)"}\" EndpointGuid={pb?.EndpointGuid ?? "(none)"}");
+                Console.WriteLine(
+                    $"    Capture : FriendlyName=\"{cap?.FriendlyName ?? "(none)"}\" InterfaceName=\"{cap?.DeviceInterfaceFriendlyName ?? "(none)"}\" EndpointGuid={cap?.EndpointGuid ?? "(none)"}");
             }
         }
         catch (Exception ex)
@@ -256,7 +259,9 @@ internal static class Program
         var matches = endpoints
             .Where(e =>
                 e.FriendlyName.Contains("HyperX", StringComparison.OrdinalIgnoreCase) ||
-                e.FriendlyName.Contains("Cloud", StringComparison.OrdinalIgnoreCase))
+                e.FriendlyName.Contains("Cloud", StringComparison.OrdinalIgnoreCase) ||
+                (e.DeviceInterfaceFriendlyName?.Contains("HyperX", StringComparison.OrdinalIgnoreCase) ?? false) ||
+                (e.DeviceInterfaceFriendlyName?.Contains("Cloud", StringComparison.OrdinalIgnoreCase) ?? false))
             .ToList();
 
         Console.WriteLine($"{label} ({matches.Count} matching):");
@@ -269,7 +274,9 @@ internal static class Program
         foreach (var ep in matches)
         {
             string defTag = ep.IsDefault ? " [DEFAULT]" : string.Empty;
-            Console.WriteLine($"  \"{ep.FriendlyName}\"{defTag} (Id={ep.Id})");
+            Console.WriteLine(
+                $"  \"{ep.FriendlyName}\"{defTag} InterfaceName=\"{ep.DeviceInterfaceFriendlyName ?? "(none)"}\" " +
+                $"EndpointGuid={ep.EndpointGuid ?? "(none)"} Id={ep.Id}");
         }
     }
 

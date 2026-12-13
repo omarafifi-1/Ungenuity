@@ -377,4 +377,47 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
         Assert.Throws<ArgumentException>(() => writer.SetAudioTarget(
             wirelessTarget with { CaptureApoDeviceScope = "HyperX Cloud III Wireless" }));
     }
+
+    [Fact]
+    public async Task SetResolvedEndpoints_UsesEndpointGuidsAndFallsBackToStaticScopesWhenClearedOrMissing()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        writer.SetAudioTarget(HeadsetAudioTarget.Cloud3SWireless);
+
+        // Without live endpoints, falls back to static Speakers / Microphone scopes.
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("Fallback"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+        Assert.StartsWith("Device: Speakers HyperX Cloud III S Wireless\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: Microphone HyperX Cloud III S Wireless\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
+
+        // With live MMDevice IDs, writes Device: {ENDPOINT_GUID}.
+        var playback = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{2b61f443-350a-4a04-869f-c318b3878296}",
+            "Lautsprecher (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+        var capture = new AudioEndpointInfo(
+            "{0.0.1.00000000}.{9a11c222-1111-4444-8888-aabbccddeeff}",
+            "Mikrofon (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+
+        writer.SetResolvedEndpoints(playback, capture);
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("Guid"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+
+        Assert.StartsWith("Device: {2b61f443-350a-4a04-869f-c318b3878296}\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: {9a11c222-1111-4444-8888-aabbccddeeff}\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
+
+        // Switching AudioTarget clears stale resolved GUIDs.
+        writer.SetAudioTarget(HeadsetAudioTarget.Cloud3Wired);
+        Assert.Equal("Headphones HyperX Cloud III", writer.PlaybackDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud III", writer.CaptureDeviceScope);
+
+        // Non-GUID endpoint ID falls back safely to static scope.
+        writer.SetResolvedEndpoints(
+            new AudioEndpointInfo("pb-1", "Headphones (HyperX Cloud III)", IsDefault: true),
+            null);
+        Assert.Equal("Headphones HyperX Cloud III", writer.PlaybackDeviceScope);
+    }
 }

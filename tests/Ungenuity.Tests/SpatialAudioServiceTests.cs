@@ -179,6 +179,40 @@ public sealed class SpatialAudioServiceTests
         Assert.Equal(["/SetSpatial", wirelessTarget.SpatialDeviceId, "DTS Headphone:X"], call.Arguments);
     }
 
+    [Fact]
+    public async Task SetResolvedPlaybackEndpoint_PrefersFullMmDeviceIdAndFallsBackToTargetSpatialDeviceId()
+    {
+        string exePath = @"C:\app\Tools\SoundVolumeView.exe";
+        var runner = new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty));
+        var service = new SpatialAudioService(
+            processRunner: runner,
+            configuredExecutablePath: exePath,
+            fileExists: _ => true);
+
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud3SWireless);
+
+        // Non-MMDevice ID or null falls back to Cloud3SWireless.SpatialDeviceId ("...\Device\Speakers\Render").
+        service.SetResolvedPlaybackEndpoint(new AudioEndpointInfo("pb-1", "Speakers (HyperX Cloud III S Wireless)", true));
+        await service.SetModeAsync(SpatialMode.WindowsSonic);
+        Assert.Equal(
+            ["/SetSpatial", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId, "Windows Sonic for Headphones"],
+            runner.Calls.Last().Arguments);
+
+        // Live Windows MMDevice ID overrides fallback and passes full ID to SoundVolumeView.exe.
+        const string mmDeviceId = "{0.0.0.00000000}.{2b61f443-350a-4a04-869f-c318b3878296}";
+        service.SetResolvedPlaybackEndpoint(new AudioEndpointInfo(
+            mmDeviceId,
+            "Gaming Audio (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless"));
+        await service.SetModeAsync(SpatialMode.DtsHeadphoneX);
+        Assert.Equal(["/SetSpatial", mmDeviceId, "DTS Headphone:X"], runner.Calls.Last().Arguments);
+
+        // Switching target clears stale resolved MMDevice ID.
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud3Wired);
+        Assert.Equal(HeadsetAudioTarget.Cloud3Wired.SpatialDeviceId, service.DeviceId);
+    }
+
     private static SpatialAudioService CreateService(HashSet<string> existingFiles, string configuredPath) =>
         new(
             processRunner: new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty)),

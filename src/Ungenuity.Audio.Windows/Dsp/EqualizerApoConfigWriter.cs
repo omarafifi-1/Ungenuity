@@ -33,8 +33,10 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
 
     private readonly SemaphoreSlim _writeLock = new(1, 1);
     private readonly string? _rnNoiseDllPathOverride;
-    private string _playbackDeviceScope;
-    private string _captureDeviceScope;
+    private string _fallbackPlaybackDeviceScope;
+    private string _fallbackCaptureDeviceScope;
+    private string? _resolvedPlaybackGuid;
+    private string? _resolvedCaptureGuid;
     private string _bareDeviceName = BareHeadsetName;
 
     public EqualizerApoConfigWriter()
@@ -52,8 +54,8 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
             ? Path.GetFullPath(equalizerApoRootOverride.Trim())
             : ResolveEqualizerApoRoot();
 
-        _playbackDeviceScope = ValidateDeviceScope(playbackDeviceScope, nameof(playbackDeviceScope), _bareDeviceName);
-        _captureDeviceScope = ValidateDeviceScope(captureDeviceScope, nameof(captureDeviceScope), _bareDeviceName);
+        _fallbackPlaybackDeviceScope = ValidateDeviceScope(playbackDeviceScope, nameof(playbackDeviceScope), _bareDeviceName);
+        _fallbackCaptureDeviceScope = ValidateDeviceScope(captureDeviceScope, nameof(captureDeviceScope), _bareDeviceName);
         _rnNoiseDllPathOverride = string.IsNullOrWhiteSpace(rnNoiseDllPathOverride)
             ? null
             : rnNoiseDllPathOverride.Trim();
@@ -71,8 +73,10 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
     public string MasterConfigPath { get; }
     public string PlaybackConfigPath { get; }
     public string MicConfigPath { get; }
-    public string PlaybackDeviceScope => Volatile.Read(ref _playbackDeviceScope);
-    public string CaptureDeviceScope => Volatile.Read(ref _captureDeviceScope);
+    public string PlaybackDeviceScope =>
+        Volatile.Read(ref _resolvedPlaybackGuid) ?? Volatile.Read(ref _fallbackPlaybackDeviceScope);
+    public string CaptureDeviceScope =>
+        Volatile.Read(ref _resolvedCaptureGuid) ?? Volatile.Read(ref _fallbackCaptureDeviceScope);
 
     public void SetAudioTarget(HeadsetAudioTarget audioTarget)
     {
@@ -93,14 +97,39 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
         try
         {
             Volatile.Write(ref _bareDeviceName, bareName);
-            Volatile.Write(ref _playbackDeviceScope, playbackScope);
-            Volatile.Write(ref _captureDeviceScope, captureScope);
+            Volatile.Write(ref _fallbackPlaybackDeviceScope, playbackScope);
+            Volatile.Write(ref _fallbackCaptureDeviceScope, captureScope);
+            Volatile.Write(ref _resolvedPlaybackGuid, null);
+            Volatile.Write(ref _resolvedCaptureGuid, null);
         }
         finally
         {
             _writeLock.Release();
         }
     }
+
+    public void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint)
+    {
+        string? playbackGuid = ResolveEndpointGuid(playbackEndpoint);
+        string? captureGuid = ResolveEndpointGuid(captureEndpoint);
+
+        _writeLock.Wait();
+        try
+        {
+            Volatile.Write(ref _resolvedPlaybackGuid, playbackGuid);
+            Volatile.Write(ref _resolvedCaptureGuid, captureGuid);
+        }
+        finally
+        {
+            _writeLock.Release();
+        }
+    }
+
+    private static string? ResolveEndpointGuid(AudioEndpointInfo? endpoint) =>
+        endpoint is null
+            ? null
+            : AudioEndpointInfo.NormalizeEndpointGuid(endpoint.EndpointGuid)
+              ?? AudioEndpointInfo.ExtractEndpointGuid(endpoint.Id);
 
     public static string ResolveEqualizerApoRoot(
         Func<string?>? registryInstallPathReader = null,

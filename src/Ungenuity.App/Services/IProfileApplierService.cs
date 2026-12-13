@@ -18,6 +18,8 @@ public interface IProfileApplierService
 {
     void SetAudioTarget(HeadsetAudioTarget audioTarget);
 
+    void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint);
+
     Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,

@@ -84,11 +84,11 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
     public string EffectivePreampDisplay =>
         string.Create(CultureInfo.InvariantCulture, $"{(EffectivePreampDb >= 0.0 ? "+" : string.Empty)}{EffectivePreampDb:0.0} dB");
 
-    public async Task RefreshPlaybackEndpointAsync(CancellationToken cancellationToken = default)
+    public async Task<AudioEndpointInfo?> RefreshPlaybackEndpointAsync(CancellationToken cancellationToken = default)
     {
         if (_disposed)
         {
-            return;
+            return null;
         }
 
         AudioEndpointInfo? endpoint = await _audioEndpointService
@@ -111,7 +111,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
                     _suppressEndpointWrites = false;
                 }
             }).ConfigureAwait(false);
-            return;
+            return null;
         }
 
         float volumeScalar = await _audioEndpointService
@@ -137,6 +137,8 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
                 _suppressEndpointWrites = false;
             }
         }).ConfigureAwait(false);
+
+        return endpoint;
     }
 
     public void HandleVolumeChanged(AudioVolumeChangedEventArgs e)

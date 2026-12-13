@@ -108,4 +108,81 @@ public sealed class HeadsetEndpointMatcherTests
             HeadsetEndpointMatcher.PlaybackConnectorToken);
         Assert.Null(onlyWireless);
     }
+
+    [Fact]
+    public void FindBestMatch_MatchesByImmutableDeviceInterfaceFriendlyNameAcrossRenamedAndLocalizedEndpoints()
+    {
+        var endpoints = new[]
+        {
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{11111111-1111-1111-1111-111111111111}",
+                "Headphones (HyperX Cloud III)", // misleading user rename on a Cloud III S Wireless!
+                IsDefault: false,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{22222222-2222-2222-2222-222222222222}",
+                "Lautsprecher (HyperX Cloud III Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{33333333-3333-3333-3333-333333333333}",
+                "My Custom Headset",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III"),
+        };
+
+        // Cloud3Wired matches ONLY "My Custom Headset" whose DeviceInterfaceFriendlyName is "HyperX Cloud III",
+        // never the misleadingly renamed Cloud III S Wireless endpoint.
+        AudioEndpointInfo? wired = HeadsetEndpointMatcher.FindBestMatch(
+            endpoints,
+            HeadsetAudioTarget.Cloud3Wired.EndpointNameToken,
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(wired);
+        Assert.Equal("{33333333-3333-3333-3333-333333333333}", wired.EndpointGuid);
+
+        // Localized German "Lautsprecher" matches Cloud3Wireless via DeviceInterfaceFriendlyName.
+        AudioEndpointInfo? wireless = HeadsetEndpointMatcher.FindBestMatch(
+            endpoints,
+            HeadsetAudioTarget.Cloud3Wireless.EndpointNameToken,
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(wireless);
+        Assert.Equal("{22222222-2222-2222-2222-222222222222}", wireless.EndpointGuid);
+
+        // Cloud3SWireless matches the renamed endpoint via DeviceInterfaceFriendlyName.
+        AudioEndpointInfo? sWireless = HeadsetEndpointMatcher.FindBestMatch(
+            endpoints,
+            HeadsetAudioTarget.Cloud3SWireless.EndpointNameToken,
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(sWireless);
+        Assert.Equal("{11111111-1111-1111-1111-111111111111}", sWireless.EndpointGuid);
+    }
+
+    [Fact]
+    public void FindBestMatch_MatchesUserRenamedAndLocalizedFallbackFriendlyNames()
+    {
+        var fallbackPlayback = new[]
+        {
+            new AudioEndpointInfo("pb-de", "Lautsprecher (HyperX Cloud III S Wireless)", IsDefault: false),
+            new AudioEndpointInfo("pb-ren", "Gaming Audio (HyperX Cloud III S Wireless)", IsDefault: true),
+        };
+
+        var fallbackCapture = new[]
+        {
+            new AudioEndpointInfo("cap-de", "Mikrofon (HyperX Cloud III S Wireless)", IsDefault: true),
+        };
+
+        AudioEndpointInfo? playbackMatch = HeadsetEndpointMatcher.FindBestMatch(
+            fallbackPlayback,
+            HeadsetAudioTarget.Cloud3SWireless.EndpointNameToken,
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(playbackMatch);
+        Assert.Equal("pb-ren", playbackMatch.Id);
+
+        AudioEndpointInfo? captureMatch = HeadsetEndpointMatcher.FindBestMatch(
+            fallbackCapture,
+            HeadsetAudioTarget.Cloud3SWireless.EndpointNameToken,
+            HeadsetEndpointMatcher.CaptureConnectorToken);
+        Assert.NotNull(captureMatch);
+        Assert.Equal("cap-de", captureMatch.Id);
+    }
 }

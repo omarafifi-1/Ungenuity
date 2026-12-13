@@ -521,6 +521,7 @@ public sealed class UiLayoutAndThemeTests
     private sealed class StubDspWriter : IDspConfigWriter
     {
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) { }
+        public void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint) { }
         public void EnsureMasterConfigIncludes() { }
         public Task ApplyEqAsync(EqProfile eq, CancellationToken ct = default) => Task.CompletedTask;
         public Task ApplyPlaybackAsync(EqProfile eq, SpatialMode spatial = SpatialMode.Off, string? wav = null, CancellationToken ct = default) => Task.CompletedTask;
@@ -531,6 +532,7 @@ public sealed class UiLayoutAndThemeTests
     private sealed class StubSpatialService : ISpatialAudioService
     {
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) { }
+        public void SetResolvedPlaybackEndpoint(AudioEndpointInfo? playbackEndpoint) { }
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken ct = default) => Task.FromResult(SpatialMode.Off);
         public Task<SpatialSwitchResult> SetModeAsync(SpatialMode mode, CancellationToken ct = default) =>
             Task.FromResult(new SpatialSwitchResult(true, mode, ExitCode: 0));

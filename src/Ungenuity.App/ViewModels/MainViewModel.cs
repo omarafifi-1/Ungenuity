@@ -27,6 +27,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private IHeadsetDriver _activeDriver;
     private bool _ownsActiveDriver;
     private HeadsetConnectionState _lastObservedConnectionState;
+    private string? _lastResolvedPlaybackEndpointId;
+    private string? _lastResolvedCaptureEndpointId;
 
     private static readonly HashSet<string> ProfileTrackedProperties = new(StringComparer.Ordinal)
     {
@@ -761,10 +763,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private async Task RefreshEndpointsAsync(CancellationToken cancellationToken = default)
+    private async Task<bool> RefreshEndpointsAsync(CancellationToken cancellationToken = default)
     {
-        await AudioEq.RefreshPlaybackEndpointAsync(cancellationToken).ConfigureAwait(false);
-        await Microphone.RefreshCaptureEndpointAsync(cancellationToken).ConfigureAwait(false);
+        AudioEndpointInfo? playback = await AudioEq.RefreshPlaybackEndpointAsync(cancellationToken).ConfigureAwait(false);
+        AudioEndpointInfo? capture = await Microphone.RefreshCaptureEndpointAsync(cancellationToken).ConfigureAwait(false);
+
+        _profileApplier.SetResolvedEndpoints(playback, capture);
+
+        string? nextPlaybackId = playback?.Id;
+        string? nextCaptureId = capture?.Id;
+        lock (_driverStateGate)
+        {
+            bool changed =
+                !string.Equals(_lastResolvedPlaybackEndpointId, nextPlaybackId, StringComparison.OrdinalIgnoreCase) ||
+                !string.Equals(_lastResolvedCaptureEndpointId, nextCaptureId, StringComparison.OrdinalIgnoreCase);
+
+            _lastResolvedPlaybackEndpointId = nextPlaybackId;
+            _lastResolvedCaptureEndpointId = nextCaptureId;
+            return changed;
+        }
     }
 
     private void OnDriverConnectionChanged(object? sender, bool connected)
@@ -920,7 +937,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             try
             {
-                await RefreshEndpointsAsync().ConfigureAwait(false);
+                bool endpointsChanged = await RefreshEndpointsAsync().ConfigureAwait(false);
 
                 if (_activeDriver.ConnectionState == HeadsetConnectionState.Disconnected)
                 {
@@ -928,7 +945,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         ApplyActiveDriverAudioTarget(_activeDriver);
                         AttachDriverEvents(_activeDriver);
-                        await RefreshEndpointsAsync().ConfigureAwait(false);
+                        endpointsChanged |= await RefreshEndpointsAsync().ConfigureAwait(false);
                     }
 
                     try
@@ -940,6 +957,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     {
                         // Ignore when unrelated endpoints change while headset remains unplugged or busy.
                     }
+                }
+
+                if (_initialized && endpointsChanged && (AudioEq.HasPlaybackEndpoint || Microphone.HasCaptureEndpoint))
+                {
+                    await ApplyCurrentDspSnapshotOnEndpointChangeAsync().ConfigureAwait(false);
                 }
             }
             catch (Exception ex)
@@ -1149,8 +1171,51 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         return true;
     }
 
+    private async Task ApplyCurrentDspSnapshotOnEndpointChangeAsync()
+    {
+        EqProfile? eqProfile = null;
+        SpatialMode spatialMode = SpatialMode.Off;
+        string? heSuViWavPath = null;
+        MicDspSettings? micSettings = null;
+        bool eqBypassed = false;
+
+        await _dispatcher.InvokeAsync(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            eqProfile = AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active");
+            spatialMode = SpatialAudio.SelectedMode;
+            heSuViWavPath = string.IsNullOrWhiteSpace(SpatialAudio.HeSuViWavPath)
+                ? null
+                : SpatialAudio.HeSuViWavPath.Trim();
+            micSettings = Microphone.ToMicDspSettings();
+            eqBypassed = AudioEq.IsEqBypassed || IsHardwareEqActiveForConnectedDriver();
+        }).ConfigureAwait(false);
+
+        if (_disposed || eqProfile is null || micSettings is null)
+        {
+            return;
+        }
+
+        await _profileApplier
+            .ApplyPlaybackDspAsync(eqProfile, spatialMode, heSuViWavPath, eqBypassed)
+            .ConfigureAwait(false);
+        await _profileApplier
+            .ApplyMicDspAsync(micSettings)
+            .ConfigureAwait(false);
+    }
+
     private void ApplyActiveDriverAudioTarget(IHeadsetDriver driver)
     {
+        lock (_driverStateGate)
+        {
+            _lastResolvedPlaybackEndpointId = null;
+            _lastResolvedCaptureEndpointId = null;
+        }
+
         _audioEndpointService.SetAudioTarget(driver.AudioTarget);
         _profileApplier.SetAudioTarget(driver.AudioTarget);
     }

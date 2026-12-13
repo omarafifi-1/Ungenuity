@@ -6,6 +6,8 @@ public interface IDspConfigWriter
 {
     void SetAudioTarget(HeadsetAudioTarget audioTarget);
 
+    void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint);
+
     void EnsureMasterConfigIncludes();
 
     Task ApplyEqAsync(EqProfile eqProfile, CancellationToken cancellationToken = default);

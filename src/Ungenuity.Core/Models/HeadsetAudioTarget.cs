@@ -20,7 +20,7 @@ public sealed record HeadsetAudioTarget(
 
     public static HeadsetAudioTarget Cloud3SWireless { get; } = new(
         EndpointNameToken: "HyperX Cloud III S Wireless",
-        PlaybackApoDeviceScope: "Headphones HyperX Cloud III S Wireless",
+        PlaybackApoDeviceScope: "Speakers HyperX Cloud III S Wireless",
         CaptureApoDeviceScope: "Microphone HyperX Cloud III S Wireless",
-        SpatialDeviceId: @"HyperX Cloud III S Wireless\Device\Headphones\Render");
+        SpatialDeviceId: @"HyperX Cloud III S Wireless\Device\Speakers\Render");
 }

@@ -9,6 +9,8 @@ namespace Ungenuity.Audio.Windows.Endpoints;
 public sealed class WindowsAudioEndpointService : IAudioEndpointService
 {
     private static readonly TimeSpan PeakPollTimeout = TimeSpan.FromMilliseconds(150);
+    private static readonly PropertyKey PkeyDeviceInterfaceFriendlyName =
+        new(new Guid("026e516e-b814-414b-83cd-856d6fef4822"), 2);
 
     private readonly MtaComDispatcher _mtaDispatcher = new();
     private string _headsetNameToken;
@@ -243,14 +245,40 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         {
             using (device)
             {
+                string id = device.ID;
                 bool isDefault = defaultDeviceId is not null &&
-                    string.Equals(device.ID, defaultDeviceId, StringComparison.OrdinalIgnoreCase);
+                    string.Equals(id, defaultDeviceId, StringComparison.OrdinalIgnoreCase);
 
-                results.Add(new AudioEndpointInfo(device.ID, device.FriendlyName, isDefault));
+                string? interfaceFriendlyName = TryReadDeviceInterfaceFriendlyName(device);
+                results.Add(new AudioEndpointInfo(
+                    id,
+                    device.FriendlyName,
+                    isDefault,
+                    DeviceInterfaceFriendlyName: interfaceFriendlyName,
+                    EndpointGuid: AudioEndpointInfo.ExtractEndpointGuid(id)));
             }
         }
 
         return results;
+    }
+
+    private static string? TryReadDeviceInterfaceFriendlyName(MMDevice device)
+    {
+        try
+        {
+            PropertyStore? properties = device.Properties;
+            if (properties is null || !properties.Contains(PkeyDeviceInterfaceFriendlyName))
+            {
+                return null;
+            }
+
+            string? raw = properties[PkeyDeviceInterfaceFriendlyName].Value as string;
+            return string.IsNullOrWhiteSpace(raw) ? null : raw.Trim();
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or ArgumentException or KeyNotFoundException or UnauthorizedAccessException)
+        {
+            return null;
+        }
     }
 
     private T WithEndpointDeviceOnMta<T>(string endpointId, Func<MMDevice, T> action)

@@ -25,6 +25,12 @@ public sealed class ProfileApplierService : IProfileApplierService
         _spatialAudioService.SetAudioTarget(audioTarget);
     }
 
+    public void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint)
+    {
+        _dspConfigWriter.SetResolvedEndpoints(playbackEndpoint, captureEndpoint);
+        _spatialAudioService.SetResolvedPlaybackEndpoint(playbackEndpoint);
+    }
+
     public async Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,

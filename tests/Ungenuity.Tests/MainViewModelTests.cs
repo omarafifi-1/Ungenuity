@@ -547,6 +547,56 @@ public sealed class MainViewModelTests
         Assert.Equal(-3.0, wirelessDriver.HardwareEqProfileWrites.Last().Bands[1].GainDb);
     }
 
+    [Fact]
+    public async Task EndpointsChanged_WithNewUsbPortGuid_UpdatesResolvedEndpointsAndRewritesApoConfigs()
+    {
+        var initialPlayback = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{11111111-1111-1111-1111-111111111111}",
+            "Speakers (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+        var initialCapture = new AudioEndpointInfo(
+            "{0.0.1.00000000}.{22222222-2222-2222-2222-222222222222}",
+            "Microphone (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+
+        using var harness = new TestHarness(HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel);
+        harness.EndpointService.PlaybackEndpoint = initialPlayback;
+        harness.EndpointService.CaptureEndpoint = initialCapture;
+
+        await harness.MainViewModel.InitializeAsync();
+        Assert.Equal(initialPlayback, harness.DspWriter.LastResolvedPlayback);
+        Assert.Equal(initialCapture, harness.DspWriter.LastResolvedCapture);
+        Assert.Equal(initialPlayback, harness.SpatialService.LastResolvedPlayback);
+
+        int playbackWritesBefore = harness.DspWriter.AppliedPlaybackCalls.Count;
+        int micWritesBefore = harness.DspWriter.AppliedMicCalls.Count;
+
+        // Simulate dongle moved to a different USB port -> Windows assigns new Endpoint GUIDs.
+        var port2Playback = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}",
+            "Gaming Audio (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+        var port2Capture = new AudioEndpointInfo(
+            "{0.0.1.00000000}.{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}",
+            "Mikrofon (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+
+        harness.EndpointService.PlaybackEndpoint = port2Playback;
+        harness.EndpointService.CaptureEndpoint = port2Capture;
+        harness.EndpointService.RaiseEndpointsChanged();
+
+        await WaitUntilAsync(() =>
+            harness.DspWriter.LastResolvedPlayback == port2Playback &&
+            harness.DspWriter.LastResolvedCapture == port2Capture &&
+            harness.SpatialService.LastResolvedPlayback == port2Playback &&
+            harness.DspWriter.AppliedPlaybackCalls.Count > playbackWritesBefore &&
+            harness.DspWriter.AppliedMicCalls.Count > micWritesBefore);
+    }
+
     private static async Task WaitUntilAsync(Func<bool> condition, int timeoutMs = 2000)
     {
         var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMs);
@@ -671,6 +721,8 @@ public sealed class MainViewModelTests
         public float MicPeakValue { get; set; }
         public Exception? ThrowOnPeakRead { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+        public AudioEndpointInfo PlaybackEndpoint { get; set; } = new("pb-1", "Headphones (HyperX Cloud III)", true);
+        public AudioEndpointInfo CaptureEndpoint { get; set; } = new("cap-1", "Microphone (HyperX Cloud III)", true);
 
 #pragma warning disable CS0067
         public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
@@ -682,18 +734,16 @@ public sealed class MainViewModelTests
         public void RaiseEndpointsChanged() => EndpointsChanged?.Invoke(this, EventArgs.Empty);
 
         public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>(
-                [new AudioEndpointInfo("pb-1", "Headphones (HyperX Cloud III)", true)]);
+            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>([PlaybackEndpoint]);
 
         public Task<IReadOnlyList<AudioEndpointInfo>> GetCaptureEndpointsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>(
-                [new AudioEndpointInfo("cap-1", "Microphone (HyperX Cloud III)", true)]);
+            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>([CaptureEndpoint]);
 
         public Task<AudioEndpointInfo?> FindHeadsetPlaybackEndpointAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<AudioEndpointInfo?>(new AudioEndpointInfo("pb-1", "Headphones (HyperX Cloud III)", true));
+            Task.FromResult<AudioEndpointInfo?>(PlaybackEndpoint);
 
         public Task<AudioEndpointInfo?> FindHeadsetCaptureEndpointAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<AudioEndpointInfo?>(new AudioEndpointInfo("cap-1", "Microphone (HyperX Cloud III)", true));
+            Task.FromResult<AudioEndpointInfo?>(CaptureEndpoint);
 
         public Task<float> GetMasterVolumeAsync(string endpointId, CancellationToken cancellationToken = default) =>
             Task.FromResult(0.8f);
@@ -778,10 +828,19 @@ public sealed class MainViewModelTests
     {
         public Exception? ThrowOnWrite { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+        public AudioEndpointInfo? LastResolvedPlayback { get; private set; }
+        public AudioEndpointInfo? LastResolvedCapture { get; private set; }
         public List<UserProfile> AppliedProfiles { get; } = [];
         public List<(EqProfile Eq, SpatialMode Spatial, string? Wav)> AppliedPlaybackCalls { get; } = [];
+        public List<MicDspSettings> AppliedMicCalls { get; } = [];
 
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
+
+        public void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint)
+        {
+            LastResolvedPlayback = playbackEndpoint;
+            LastResolvedCapture = captureEndpoint;
+        }
 
         public void EnsureMasterConfigIncludes()
         {
@@ -816,6 +875,7 @@ public sealed class MainViewModelTests
                 throw ThrowOnWrite;
             }
 
+            AppliedMicCalls.Add(micSettings);
             return Task.CompletedTask;
         }
 
@@ -835,8 +895,11 @@ public sealed class MainViewModelTests
     {
         public SpatialSwitchResult? NextResult { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+        public AudioEndpointInfo? LastResolvedPlayback { get; private set; }
 
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
+
+        public void SetResolvedPlaybackEndpoint(AudioEndpointInfo? playbackEndpoint) => LastResolvedPlayback = playbackEndpoint;
 
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(SpatialMode.Off);

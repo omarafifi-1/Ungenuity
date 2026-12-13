@@ -226,6 +226,31 @@ public sealed class ProfileApplierServiceTests
     }
 
     [Fact]
+    public void SetResolvedEndpoints_ForwardsToDspWriterAndSpatialService()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+
+        var playback = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{2b61f443-350a-4a04-869f-c318b3878296}",
+            "Speakers (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+        var capture = new AudioEndpointInfo(
+            "{0.0.1.00000000}.{9a11c222-1111-4444-8888-aabbccddeeff}",
+            "Microphone (HyperX Cloud III S Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud III S Wireless");
+
+        applier.SetResolvedEndpoints(playback, capture);
+
+        Assert.Equal(playback, dspWriter.LastResolvedPlayback);
+        Assert.Equal(capture, dspWriter.LastResolvedCapture);
+        Assert.Equal(playback, spatialService.LastResolvedPlayback);
+    }
+
+    [Fact]
     public async Task ApplyProfileAsync_HandlesDspPermissionErrorAndFailedSpatialGracefully()
     {
         var dspWriter = new FakeDspConfigWriter { ThrowOnWrite = new UnauthorizedAccessException("Access denied") };
@@ -258,9 +283,17 @@ public sealed class ProfileApplierServiceTests
     {
         public Exception? ThrowOnWrite { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+        public AudioEndpointInfo? LastResolvedPlayback { get; private set; }
+        public AudioEndpointInfo? LastResolvedCapture { get; private set; }
         public List<UserProfile> AppliedProfiles { get; } = [];
 
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
+
+        public void SetResolvedEndpoints(AudioEndpointInfo? playbackEndpoint, AudioEndpointInfo? captureEndpoint)
+        {
+            LastResolvedPlayback = playbackEndpoint;
+            LastResolvedCapture = captureEndpoint;
+        }
 
         public void EnsureMasterConfigIncludes()
         {
@@ -313,9 +346,12 @@ public sealed class ProfileApplierServiceTests
     {
         public SpatialSwitchResult? NextResult { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
+        public AudioEndpointInfo? LastResolvedPlayback { get; private set; }
         public List<SpatialMode> RequestedModes { get; } = [];
 
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
+
+        public void SetResolvedPlaybackEndpoint(AudioEndpointInfo? playbackEndpoint) => LastResolvedPlayback = playbackEndpoint;
 
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(RequestedModes.LastOrDefault());
