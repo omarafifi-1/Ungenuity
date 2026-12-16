@@ -59,7 +59,7 @@
                     <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="0,0,12,0">
                         <TextBlock Text="Hardware Sidetone"
                                    Style="{StaticResource CardTitleTextStyle}" />
-                        <TextBlock Text="Direct USB HID microphone monitoring with perceptual loudness mapping."
+                        <TextBlock Text="Direct USB HID microphone monitoring."
                                    Style="{StaticResource CardSubtitleTextStyle}" />
                     </StackPanel>
 
@@ -133,7 +133,7 @@
                                            FontSize="13"
                                            FontWeight="SemiBold"
                                            Foreground="{StaticResource UngenuityTextPrimaryBrush}" />
-                                <TextBlock Text="Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+                                <TextBlock Text="{Binding DeviceDiagnostics.SidetoneLevelDescription}"
                                            Style="{StaticResource MutedCaptionTextStyle}"
                                            Margin="0,2,0,0" />
                             </StackPanel>
@@ -150,7 +150,7 @@
                                     <TextBlock Style="{StaticResource TabularReadoutTextStyle}"
                                                FontSize="12"
                                                Foreground="{StaticResource UngenuityTextSecondaryBrush}"
-                                               Text="{Binding DeviceDiagnostics.SidetoneDbDisplay, StringFormat={}≈ {0}}" />
+                                               Text="{Binding DeviceDiagnostics.SidetoneBadgeDisplay}" />
                                 </Border>
                             </StackPanel>
                         </Grid>

@@ -47,6 +47,8 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
 
     public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
 
+    public SidetoneGainRange SidetoneGainRange => SidetoneGainRange.Cloud3WiredDefault;
+
     public HeadsetConnectionState ConnectionState => IsConnected
         ? HeadsetConnectionState.Connected
         : HeadsetConnectionState.Disconnected;

@@ -26,6 +26,7 @@ public sealed class Cloud3SWirelessDriverTests
         Assert.Equal(HeadsetAudioTarget.Cloud3SWireless, driver.AudioTarget);
         Assert.Equal(
             HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.SidetoneLevel |
             HeadsetCapabilities.BatteryStatus |
             HeadsetCapabilities.AutoPowerOff |
             HeadsetCapabilities.VoicePrompts |
@@ -33,7 +34,9 @@ public sealed class Cloud3SWirelessDriverTests
             HeadsetCapabilities.HardwareMicMuteEvents,
             driver.Capabilities);
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
-        Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
+        Assert.True(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
+        Assert.Equal(SidetoneGainRange.Symmetric6Db, driver.SidetoneGainRange);
+        Assert.IsAssignableFrom<ISidetoneControl>(driver);
         Assert.IsAssignableFrom<IHardwareEqControl>(driver);
         Assert.IsAssignableFrom<IVoicePromptControl>(driver);
     }
@@ -90,6 +93,9 @@ public sealed class Cloud3SWirelessDriverTests
                 case Cloud3SWirelessPacketBuilder.CommandGetSidetone:
                     stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x16, 0x01]);
                     break;
+                case Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0x00]); // 0 dB = 50%
+                    break;
                 case Cloud3SWirelessPacketBuilder.CommandGetAutoPowerOff:
                     stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x4B, 0x04, 0xB0]); // 20m
                     break;
@@ -113,6 +119,7 @@ public sealed class Cloud3SWirelessDriverTests
         Assert.False(await driver.IsChargingAsync());
         Assert.False(driver.IsHardwareMicMuted);
         Assert.True(await driver.GetSidetoneEnabledAsync());
+        Assert.Equal(50, await driver.GetSidetoneLevelAsync());
         Assert.Equal(20, await driver.GetAutoPowerOffMinutesAsync());
         Assert.True(await driver.GetVoicePromptsEnabledAsync());
 
@@ -121,10 +128,12 @@ public sealed class Cloud3SWirelessDriverTests
 
         // SET writes via SendAsync without ACK
         await driver.SetSidetoneEnabledAsync(false);
+        await driver.SetSidetoneLevelAsync(100);
         await driver.SetAutoPowerOffMinutesAsync(30);
         await driver.SetVoicePromptsEnabledAsync(false);
 
         Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x0D && r[6] == 0x00);
+        Assert.Contains(stream.SentReports, r => r.Length == 65 && r[0] == 0x0C && r[1] == 0x02 && r[2] == 0x03 && r[3] == 0x00 && r[5] == 0x44 && r[6] == 0x06);
         Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x4A && r[6] == 0x07 && r[7] == 0x08);
         Assert.Contains(stream.SentReports, r => r.Length == 65 && r[5] == 0x0B && r[6] == 0x00);
 
@@ -234,6 +243,84 @@ public sealed class Cloud3SWirelessDriverTests
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => driver.GetBatteryPercentAsync());
         Assert.Equal(HeadsetConnectionState.Standby, driver.ConnectionState);
+    }
+
+    [Fact]
+    public async Task SidetoneLevel_MapsClampsCachesAndHandles0xFFAsMinus1DbWithoutStandbyTransition()
+    {
+        byte currentSidetoneRaw = 0xFF; // -1 dB (42%) — must NOT be mistaken for standby sentinel
+        var stream = new FakeInterruptStream(maxIn: 64, maxOut: 64);
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[3] != Cloud3SWirelessPacketBuilder.RwGet)
+            {
+                return;
+            }
+
+            switch (frame[5])
+            {
+                case Cloud3SWirelessPacketBuilder.CommandGetLink:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02, 0x02]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, 85]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetCharging:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x48, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x04, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, currentSidetoneRaw]);
+                    break;
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = stream, IsPresent = true };
+        await using var driver = new Cloud3SWirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(200),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+
+        await driver.ConnectAsync();
+
+        // Initial GET 0x45 populated cache with 0xFF -> -1 dB -> 42% and kept Connected state
+        Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
+        Assert.Equal(42, driver.CachedSidetoneLevelPercent);
+        Assert.Equal(42, await driver.GetSidetoneLevelAsync());
+        Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
+
+        // Verify SET clamping and exact 0x0C framing
+        stream.SentReports.Clear();
+        await driver.SetSidetoneLevelAsync(-15);
+        Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0xFA], stream.SentReports.Last()[..7]);
+        Assert.Equal(0, driver.CachedSidetoneLevelPercent);
+
+        await driver.SetSidetoneLevelAsync(50);
+        Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0x00], stream.SentReports.Last()[..7]);
+        Assert.Equal(50, driver.CachedSidetoneLevelPercent);
+
+        await driver.SetSidetoneLevelAsync(150);
+        Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0x06], stream.SentReports.Last()[..7]);
+        Assert.Equal(100, driver.CachedSidetoneLevelPercent);
+
+        // Verify GET clamping across valid and out-of-range signed bytes
+        currentSidetoneRaw = 0xFA; // -6 dB
+        Assert.Equal(0, await driver.GetSidetoneLevelAsync());
+
+        currentSidetoneRaw = 0x00; // 0 dB
+        Assert.Equal(50, await driver.GetSidetoneLevelAsync());
+
+        currentSidetoneRaw = 0x06; // +6 dB
+        Assert.Equal(100, await driver.GetSidetoneLevelAsync());
+
+        currentSidetoneRaw = 0xF6; // -10 dB -> clamped to 0%
+        Assert.Equal(0, await driver.GetSidetoneLevelAsync());
+
+        currentSidetoneRaw = 0x0A; // +10 dB -> clamped to 100%
+        Assert.Equal(100, await driver.GetSidetoneLevelAsync());
     }
 
     private sealed class FakeInterruptTransport : IHidInterruptTransport

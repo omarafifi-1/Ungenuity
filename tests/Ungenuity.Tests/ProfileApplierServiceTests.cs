@@ -161,6 +161,48 @@ public sealed class ProfileApplierServiceTests
     }
 
     [Fact]
+    public async Task ApplyHardwareStateAsync_UsesLinearMappingWhenDriverDeclaresSymmetric6DbRange()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var linearDriver = new FakeSidetoneHeadsetDriver(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel,
+            isConnected: true,
+            gainRange: SidetoneGainRange.Symmetric6Db);
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+
+        HardwareApplyResult result = await applier.ApplyHardwareStateAsync(
+            linearDriver,
+            sidetoneEnabled: true,
+            sidetoneUiPercent: 50);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([true], linearDriver.SidetoneEnabledWrites);
+        Assert.Equal([50], linearDriver.SidetoneLevelWrites);
+    }
+
+    [Fact]
+    public async Task ApplyHardwareStateAsync_UsesLinearMappingWhenDriverDeclaresDiscreteSteps0To5Range()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var discreteDriver = new FakeSidetoneHeadsetDriver(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel,
+            isConnected: true,
+            gainRange: SidetoneGainRange.DiscreteSteps0To5);
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+
+        HardwareApplyResult result = await applier.ApplyHardwareStateAsync(
+            discreteDriver,
+            sidetoneEnabled: true,
+            sidetoneUiPercent: 60);
+
+        Assert.True(result.Succeeded);
+        Assert.Equal([true], discreteDriver.SidetoneEnabledWrites);
+        Assert.Equal([60], discreteDriver.SidetoneLevelWrites);
+    }
+
+    [Fact]
     public async Task ApplyProfileAsync_WhenHardwareEqEnabledAndConnected_FlattensSoftwarePlaybackEqAndPreservesSpatialAndMic()
     {
         var dspWriter = new FakeDspConfigWriter();
@@ -371,12 +413,14 @@ public sealed class ProfileApplierServiceTests
     private sealed class FakeSidetoneHeadsetDriver(
         HeadsetCapabilities capabilities,
         bool isConnected,
-        HeadsetConnectionState? connectionState = null)
+        HeadsetConnectionState? connectionState = null,
+        SidetoneGainRange? gainRange = null)
         : IHeadsetDriver, ISidetoneControl
     {
         public string DisplayName => "Mock Headset";
         public HeadsetCapabilities Capabilities => capabilities;
         public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public SidetoneGainRange SidetoneGainRange => gainRange ?? SidetoneGainRange.Cloud3WiredDefault;
         public HeadsetConnectionState ConnectionState =>
             connectionState ?? (IsConnected ? HeadsetConnectionState.Connected : HeadsetConnectionState.Disconnected);
         public bool IsConnected { get; private set; } = isConnected;

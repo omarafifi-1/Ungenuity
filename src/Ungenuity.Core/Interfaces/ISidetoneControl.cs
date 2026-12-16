@@ -1,7 +1,11 @@
+using Ungenuity.Core.Models;
+
 namespace Ungenuity.Core.Interfaces;
 
 public interface ISidetoneControl
 {
+    SidetoneGainRange SidetoneGainRange => SidetoneGainRange.Cloud3WiredDefault;
+
     Task<bool> GetSidetoneEnabledAsync(CancellationToken cancellationToken = default);
     Task SetSidetoneEnabledAsync(bool enabled, CancellationToken cancellationToken = default);
     Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default);

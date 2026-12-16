@@ -110,4 +110,52 @@ public sealed class Cloud3WirelessPacketBuilderTests
         Assert.Equal(Cloud3WirelessPacketBuilder.WirelessEventKind.MicMute, muted.Kind);
         Assert.True(muted.BoolValue);
     }
+
+    [Fact]
+    public void SidetoneVolumeProbeHelpers_Build0x05AndParse0x88Frames()
+    {
+        byte[] setPkt = Cloud3WirelessPacketBuilder.BuildSetSidetoneVolumeRaw(0x04, 64);
+        Assert.Equal(64, setPkt.Length);
+        Assert.Equal([0x66, 0x05, 0x04], setPkt[..3]);
+
+        Assert.True(Cloud3WirelessPacketBuilder.TryParseSidetoneVolume([0x66, 0x88, 0x04], out byte vol));
+        Assert.Equal(0x04, vol);
+
+        Assert.False(Cloud3WirelessPacketBuilder.TryParseSidetoneVolume([0x66, 0x84, 0x01], out _));
+    }
+
+    [Fact]
+    public void SidetoneVolume_ClampsMapsAndRoundTripsAll6Steps()
+    {
+        Assert.Equal((byte)0, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(-20));
+        Assert.Equal((byte)0, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(0));
+        Assert.Equal((byte)1, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(20));
+        Assert.Equal((byte)2, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(40));
+        Assert.Equal((byte)3, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(60));
+        Assert.Equal((byte)4, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(80));
+        Assert.Equal((byte)5, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(100));
+        Assert.Equal((byte)5, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(150));
+
+        for (byte step = 0; step <= 5; step++)
+        {
+            int pct = Cloud3WirelessPacketBuilder.SidetoneVolumeToPercent(step);
+            Assert.InRange(pct, 0, 100);
+            Assert.Equal(step, Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(pct));
+        }
+
+        Assert.Equal(100, Cloud3WirelessPacketBuilder.SidetoneVolumeToPercent(0x06));
+        Assert.Equal(100, Cloud3WirelessPacketBuilder.SidetoneVolumeToPercent(0xFF));
+
+        foreach (int len in new[] { 62, 64, 65 })
+        {
+            byte[] minPkt = Cloud3WirelessPacketBuilder.BuildSetSidetoneVolume(0, len);
+            byte[] midPkt = Cloud3WirelessPacketBuilder.BuildSetSidetoneVolume(60, len);
+            byte[] maxPkt = Cloud3WirelessPacketBuilder.BuildSetSidetoneVolume(100, len);
+
+            Assert.Equal(len, minPkt.Length);
+            Assert.Equal([0x66, 0x05, 0x00], minPkt[..3]);
+            Assert.Equal([0x66, 0x05, 0x03], midPkt[..3]);
+            Assert.Equal([0x66, 0x05, 0x05], maxPkt[..3]);
+        }
+    }
 }

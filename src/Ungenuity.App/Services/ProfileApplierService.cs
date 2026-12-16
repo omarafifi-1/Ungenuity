@@ -163,7 +163,9 @@ public sealed class ProfileApplierService : IProfileApplierService
                     await sidetone.SetSidetoneEnabledAsync(true, cancellationToken).ConfigureAwait(false);
                     if (canLevel && sidetoneUiPercent.HasValue)
                     {
-                        int driverPercent = SidetoneCurveMapper.UiPercentToDriverPercent(sidetoneUiPercent.Value);
+                        int driverPercent = SidetoneCurveMapper.UiPercentToDriverPercent(
+                            sidetoneUiPercent.Value,
+                            sidetone.SidetoneGainRange);
                         await sidetone.SetSidetoneLevelAsync(driverPercent, cancellationToken).ConfigureAwait(false);
                     }
                 }
@@ -171,7 +173,9 @@ public sealed class ProfileApplierService : IProfileApplierService
                 {
                     if (canLevel && sidetoneUiPercent.HasValue)
                     {
-                        int driverPercent = SidetoneCurveMapper.UiPercentToDriverPercent(sidetoneUiPercent.Value);
+                        int driverPercent = SidetoneCurveMapper.UiPercentToDriverPercent(
+                            sidetoneUiPercent.Value,
+                            sidetone.SidetoneGainRange);
                         await sidetone.SetSidetoneLevelAsync(driverPercent, cancellationToken).ConfigureAwait(false);
                     }
 

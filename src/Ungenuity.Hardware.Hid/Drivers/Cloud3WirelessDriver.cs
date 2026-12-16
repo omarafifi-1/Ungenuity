@@ -21,18 +21,21 @@ public sealed class Cloud3WirelessDriver
     public const string DefaultDisplayName = "HyperX Cloud III Wireless";
     public const HeadsetCapabilities SupportedCapabilities =
         HeadsetCapabilities.SidetoneToggle |
+        HeadsetCapabilities.SidetoneLevel |
         HeadsetCapabilities.BatteryStatus |
         HeadsetCapabilities.AutoPowerOff |
         HeadsetCapabilities.HardwareMicMuteEvents;
 
     private static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromMilliseconds(900);
     private static readonly TimeSpan DefaultFallbackPollInterval = TimeSpan.FromSeconds(60);
+    private static readonly TimeSpan DefaultSidetoneReadbackDelay = TimeSpan.FromMilliseconds(250);
 
     private readonly IHidInterruptTransport _transport;
     private readonly IHidTraceLogger? _traceLogger;
     private readonly IReadOnlyList<ushort> _candidateProductIds;
     private readonly TimeSpan _queryTimeout;
     private readonly TimeSpan _fallbackPollInterval;
+    private readonly TimeSpan _sidetoneReadbackDelay;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly Lock _telemetryGate = new();
     private readonly CancellationTokenSource _disposeCts = new();
@@ -43,6 +46,7 @@ public sealed class Cloud3WirelessDriver
     private int _connectionState = (int)HeadsetConnectionState.Disconnected;
     private int _lastBatteryPercent = -1;
     private bool _lastIsCharging;
+    private int _lastSidetoneLevelPercent = -1;
     private int _hardwareMicMuted = -1; // -1 = unknown, 0 = unmuted, 1 = muted
     private int _pollInFlight;
     private bool _shouldStayConnected;
@@ -55,7 +59,8 @@ public sealed class Cloud3WirelessDriver
             preferredProductId,
             traceLogger,
             DefaultQueryTimeout,
-            DefaultFallbackPollInterval)
+            DefaultFallbackPollInterval,
+            DefaultSidetoneReadbackDelay)
     {
     }
 
@@ -64,7 +69,8 @@ public sealed class Cloud3WirelessDriver
         ushort? preferredProductId = null,
         IHidTraceLogger? traceLogger = null,
         TimeSpan? queryTimeout = null,
-        TimeSpan? fallbackPollInterval = null)
+        TimeSpan? fallbackPollInterval = null,
+        TimeSpan? sidetoneReadbackDelay = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _traceLogger = traceLogger;
@@ -75,6 +81,12 @@ public sealed class Cloud3WirelessDriver
         }
 
         _fallbackPollInterval = fallbackPollInterval ?? DefaultFallbackPollInterval;
+        _sidetoneReadbackDelay = sidetoneReadbackDelay ?? DefaultSidetoneReadbackDelay;
+        if (_sidetoneReadbackDelay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(sidetoneReadbackDelay));
+        }
+
         _candidateProductIds = BuildCandidateProductIds(preferredProductId);
     }
 
@@ -83,6 +95,8 @@ public sealed class Cloud3WirelessDriver
     public HeadsetCapabilities Capabilities => SupportedCapabilities;
 
     public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wireless;
+
+    public SidetoneGainRange SidetoneGainRange => SidetoneGainRange.DiscreteSteps0To5;
 
     public HeadsetConnectionState ConnectionState => (HeadsetConnectionState)Volatile.Read(ref _connectionState);
 
@@ -94,6 +108,17 @@ public sealed class Cloud3WirelessDriver
         0 => false,
         _ => null,
     };
+
+    internal int? CachedSidetoneLevelPercent
+    {
+        get
+        {
+            lock (_telemetryGate)
+            {
+                return _lastSidetoneLevelPercent >= 0 ? _lastSidetoneLevelPercent : null;
+            }
+        }
+    }
 
     public event EventHandler<bool>? ConnectionChanged;
 
@@ -303,11 +328,49 @@ public sealed class Cloud3WirelessDriver
         await ExecuteSendAsync(session, frame, cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Sidetone gain level is not verified on HyperX Cloud III Wireless.");
+    public async Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default)
+    {
+        HidInterruptSession session = EnsureConnectedSession();
+        byte[] request = Cloud3WirelessPacketBuilder.BuildGetSidetoneVolume(session.MaxOutputReportLength);
 
-    public Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Sidetone gain level is not verified on HyperX Cloud III Wireless.");
+        // The 0x05B7/0x0C9D dongle serves a 1-query lazy cache on GET 0x88: query #1 triggers
+        // the RF refresh and query #2 returns the settled hardware value.
+        _ = await ExecuteQueryAsync(
+            session,
+            request,
+            packet => Cloud3WirelessPacketBuilder.IsReportMatch(packet.Span, Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume),
+            "Cloud3Wireless.GetSidetoneLevel.Prime",
+            cancellationToken).ConfigureAwait(false);
+
+        if (_sidetoneReadbackDelay > TimeSpan.Zero)
+        {
+            await Task.Delay(_sidetoneReadbackDelay, cancellationToken).ConfigureAwait(false);
+        }
+
+        byte[] reply = await ExecuteQueryAsync(
+            session,
+            request,
+            packet => Cloud3WirelessPacketBuilder.IsReportMatch(packet.Span, Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume),
+            "Cloud3Wireless.GetSidetoneLevel",
+            cancellationToken).ConfigureAwait(false);
+
+        if (!Cloud3WirelessPacketBuilder.TryParseSidetoneVolumePercent(reply, out int percent))
+        {
+            throw new InvalidOperationException("Unexpected sidetone level response from Cloud III Wireless receiver.");
+        }
+
+        RecordSidetoneLevelPercent(percent);
+        return percent;
+    }
+
+    public async Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default)
+    {
+        HidInterruptSession session = EnsureConnectedSession();
+        byte step = Cloud3WirelessPacketBuilder.PercentToSidetoneVolume(level);
+        byte[] frame = Cloud3WirelessPacketBuilder.BuildSetSidetoneVolumeClamped(step, session.MaxOutputReportLength);
+        await ExecuteSendAsync(session, frame, cancellationToken).ConfigureAwait(false);
+        RecordSidetoneLevelPercent(Cloud3WirelessPacketBuilder.SidetoneVolumeToPercent(step));
+    }
 
     public async Task<int> GetAutoPowerOffMinutesAsync(CancellationToken cancellationToken = default)
     {
@@ -638,6 +701,25 @@ public sealed class Cloud3WirelessDriver
             // Best-effort initial mic mute read.
         }
 
+        try
+        {
+            byte[] stVolReply = await session.QueryAsync(
+                Cloud3WirelessPacketBuilder.BuildGetSidetoneVolume(session.MaxOutputReportLength),
+                p => Cloud3WirelessPacketBuilder.IsReportMatch(p.Span, Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume),
+                _queryTimeout,
+                cancellationToken,
+                "Cloud3Wireless.GetSidetoneLevel").ConfigureAwait(false);
+
+            if (Cloud3WirelessPacketBuilder.TryParseSidetoneVolumePercent(stVolReply, out int stPercent))
+            {
+                RecordSidetoneLevelPercent(stPercent);
+            }
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // Best-effort initial sidetone volume read.
+        }
+
         return (batteryLevel, batteryStatus, micMute);
     }
 
@@ -960,12 +1042,22 @@ public sealed class Cloud3WirelessDriver
         return prev != next ? muted : null;
     }
 
+    private void RecordSidetoneLevelPercent(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        lock (_telemetryGate)
+        {
+            _lastSidetoneLevelPercent = clamped;
+        }
+    }
+
     private void ResetTelemetryOnStandbyOrDisconnect()
     {
         lock (_telemetryGate)
         {
             _lastBatteryPercent = -1;
             _lastIsCharging = false;
+            _lastSidetoneLevelPercent = -1;
         }
 
         Interlocked.Exchange(ref _hardwareMicMuted, -1);

@@ -36,6 +36,8 @@ public static class Cloud3SWirelessPacketBuilder
     // 16-bit unsigned seconds max = 65535 -> 1092 full minutes (65520 s).
     public const int MaxAutoPowerOffMinutes = 1092;
     public const double MaxEqGainDb = 8.0;
+    public const sbyte MinSidetoneLevelDb = -6; // 0xFA
+    public const sbyte MaxSidetoneLevelDb = 6;  // 0x06
 
     // Confirmed Cloud III S opcodes
     public const byte CommandSetMicMute = 0x01;
@@ -49,8 +51,8 @@ public static class Cloud3SWirelessPacketBuilder
     public const byte CommandGetSidetone = 0x16;
     public const byte CommandGetEqSlot = 0x1C;         // read-only Probe
     public const byte CommandGetMicBoom = 0x43;        // unconfirmed raw
-    public const byte CommandSetSidetoneLevel = 0x44;  // firmware-dependent (not exposed)
-    public const byte CommandGetSidetoneLevel = 0x45;  // read-only Probe
+    public const byte CommandSetSidetoneLevel = 0x44;  // signed dB (-6..+6 / 0xFA..0x06)
+    public const byte CommandGetSidetoneLevel = 0x45;  // signed dB (-6..+6 / 0xFA..0x06)
     public const byte CommandSetPlaybackMute = 0x46;   // experimental
     public const byte CommandGetPlaybackMute = 0x47;   // experimental
     public const byte CommandGetCharging = 0x48;
@@ -102,8 +104,53 @@ public static class Cloud3SWirelessPacketBuilder
     public static byte[] BuildSetSidetoneEnabled(bool enabled, int reportLength = DefaultReportLength) =>
         CreateCommandFrame(RwSet, CommandSetSidetone, [enabled ? (byte)0x01 : (byte)0x00], reportLength);
 
+    public static sbyte ClampSidetoneLevelDb(sbyte levelDb) =>
+        Math.Clamp(levelDb, MinSidetoneLevelDb, MaxSidetoneLevelDb);
+
+    public static bool IsSidetoneLevelInRange(sbyte levelDb) =>
+        levelDb is >= MinSidetoneLevelDb and <= MaxSidetoneLevelDb;
+
+    public static sbyte PercentToSidetoneLevelDb(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        int db = MinSidetoneLevelDb + (int)Math.Round(
+            clamped * (MaxSidetoneLevelDb - MinSidetoneLevelDb) / 100.0,
+            MidpointRounding.AwayFromZero);
+
+        return (sbyte)Math.Clamp(db, MinSidetoneLevelDb, MaxSidetoneLevelDb);
+    }
+
+    public static byte PercentToSidetoneLevelByte(int percent) =>
+        unchecked((byte)PercentToSidetoneLevelDb(percent));
+
+    public static int SidetoneLevelDbToPercent(sbyte levelDb)
+    {
+        sbyte clamped = ClampSidetoneLevelDb(levelDb);
+        int percent = (int)Math.Round(
+            (clamped - MinSidetoneLevelDb) * 100.0 / (MaxSidetoneLevelDb - MinSidetoneLevelDb),
+            MidpointRounding.AwayFromZero);
+
+        return Math.Clamp(percent, 0, 100);
+    }
+
     public static byte[] BuildGetSidetoneLevel(int reportLength = DefaultReportLength) =>
         CreateCommandFrame(RwGet, CommandGetSidetoneLevel, [], reportLength);
+
+    public static byte[] BuildSetSidetoneLevel(int percent, int reportLength = DefaultReportLength) =>
+        BuildSetSidetoneLevelDb(PercentToSidetoneLevelDb(percent), reportLength);
+
+    public static byte[] BuildSetSidetoneLevelDb(sbyte levelDb, int reportLength = DefaultReportLength) =>
+        CreateCommandFrame(
+            RwSet,
+            CommandSetSidetoneLevel,
+            [unchecked((byte)ClampSidetoneLevelDb(levelDb))],
+            reportLength);
+
+    /// <summary>
+    /// Builds an unclamped SET 0x44 frame for opt-in hardware probe boundary testing only.
+    /// </summary>
+    internal static byte[] BuildSetSidetoneLevelRaw(byte rawByte, int reportLength = DefaultReportLength) =>
+        CreateCommandFrame(RwSet, CommandSetSidetoneLevel, [rawByte], reportLength);
 
     public static byte[] BuildGetAutoPowerOff(int reportLength = DefaultReportLength) =>
         CreateCommandFrame(RwGet, CommandGetAutoPowerOff, [], reportLength);
@@ -317,15 +364,37 @@ public static class Cloud3SWirelessPacketBuilder
         return true;
     }
 
-    public static bool TryParseSidetoneLevelSignedByte(ReadOnlySpan<byte> response, out sbyte level)
+    public static bool TryParseSidetoneLevelSignedByte(ReadOnlySpan<byte> response, out sbyte level) =>
+        TryParseSidetoneLevelSignedByte(response, out level, out _);
+
+    public static bool TryParseSidetoneLevelSignedByte(
+        ReadOnlySpan<byte> response,
+        out sbyte level,
+        out bool isAmbiguousSentinel)
     {
         level = 0;
-        if (!IsCommandReply(response, CommandGetSidetoneLevel) || response[6] == NoValueSentinel)
+        isAmbiguousSentinel = false;
+        if (!IsCommandReply(response, CommandGetSidetoneLevel))
         {
             return false;
         }
 
+        // Note: two's-complement -1 dB is 0xFF, which collides with NoValueSentinel.
+        // Callers that have already verified link status should treat 0xFF as -1 dB.
+        isAmbiguousSentinel = response[6] == NoValueSentinel;
         level = unchecked((sbyte)response[6]);
+        return true;
+    }
+
+    public static bool TryParseSidetoneLevelPercent(ReadOnlySpan<byte> response, out int percent)
+    {
+        percent = 0;
+        if (!TryParseSidetoneLevelSignedByte(response, out sbyte level, out _))
+        {
+            return false;
+        }
+
+        percent = SidetoneLevelDbToPercent(level);
         return true;
     }
 

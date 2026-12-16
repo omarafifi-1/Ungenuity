@@ -17,4 +17,8 @@
     <PackageReference Include="HidSharp" Version="2.6.4" />
   </ItemGroup>
 
+  <ItemGroup>
+    <InternalsVisibleTo Include="Ungenuity.Tests" />
+  </ItemGroup>
+
 </Project>

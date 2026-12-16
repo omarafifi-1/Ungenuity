@@ -26,6 +26,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly Lock _debounceGate = new();
 
     private IHeadsetDriver? _activeDriver;
+    private SidetoneGainRange _sidetoneGainRange = SidetoneGainRange.Cloud3WiredDefault;
     private CancellationTokenSource? _sidetoneDebounceCts;
     private CancellationTokenSource? _autoPowerOffDebounceCts;
     private bool _suppressHardwareWrites;
@@ -198,12 +199,30 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         ? "Never"
         : $"{AutoPowerOffMinutes} min";
 
-    public string SidetoneDbDisplay => SidetoneCurveMapper.FormatDbFromUiPercent(SidetoneUiPercent);
+    public string SidetoneDbDisplay => SidetoneCurveMapper.FormatDbFromUiPercent(SidetoneUiPercent, _sidetoneGainRange);
+
+    public string SidetoneBadgeDisplay => _sidetoneGainRange.DiscreteStepMax.HasValue
+        ? SidetoneDbDisplay
+        : $"≈ {SidetoneDbDisplay}";
+
+    public string SidetoneLevelDescription => _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+        ? string.Create(
+            CultureInfo.InvariantCulture,
+            $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
+        : _sidetoneGainRange.UsePerceptualCurve
+            ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+            : string.Create(
+                CultureInfo.InvariantCulture,
+                $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
         bool driverChanged = !ReferenceEquals(_activeDriver, driver);
         _activeDriver = driver;
+        SidetoneGainRange nextGainRange = (driver as ISidetoneControl)?.SidetoneGainRange ?? SidetoneGainRange.Cloud3WiredDefault;
+        bool gainRangeChanged = nextGainRange != _sidetoneGainRange;
+        _sidetoneGainRange = nextGainRange;
+
         if (driver is null)
         {
             HasExplicitHardwareEqSelection = false;
@@ -215,6 +234,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             BatteryPercent = 0;
             IsCharging = false;
             IsHardwareMicMuted = false;
+            if (gainRangeChanged)
+            {
+                OnPropertyChanged(nameof(SidetoneDbDisplay));
+                OnPropertyChanged(nameof(SidetoneBadgeDisplay));
+                OnPropertyChanged(nameof(SidetoneLevelDescription));
+            }
             return;
         }
 
@@ -227,6 +252,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IsConnected = driver.ConnectionState == HeadsetConnectionState.Connected;
         DeviceDisplayName = driver.DisplayName;
         Capabilities = driver.Capabilities;
+
+        if (gainRangeChanged)
+        {
+            OnPropertyChanged(nameof(SidetoneDbDisplay));
+            OnPropertyChanged(nameof(SidetoneBadgeDisplay));
+            OnPropertyChanged(nameof(SidetoneLevelDescription));
+        }
 
         if (!IsConnected)
         {
@@ -532,6 +564,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
 
         OnPropertyChanged(nameof(SidetoneDbDisplay));
+        OnPropertyChanged(nameof(SidetoneBadgeDisplay));
 
         if (_suppressHardwareWrites)
         {

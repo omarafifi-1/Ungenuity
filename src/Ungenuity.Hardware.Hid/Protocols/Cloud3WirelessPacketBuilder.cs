@@ -27,7 +27,7 @@ public static class Cloud3WirelessPacketBuilder
     public const byte CommandGetAutoPowerOff = 0x85;   // 133
     public const byte CommandGetMicMute = 0x86;        // 134
     public const byte CommandGetSilentMode = 0x87;     // 135 (documented only)
-    public const byte CommandGetSidetoneVolume = 0x88; // 136 (read-only Probe; scale unconfirmed)
+    public const byte CommandGetSidetoneVolume = 0x88; // 136 (0x00..0x05; 1-query lazy dongle cache)
     public const byte CommandGetBattery = 0x89;        // 137
     public const byte CommandGetCharging = 0x8A;       // 138
     public const byte CommandGetProductColor = 0x8F;   // 143 (read-only Probe)
@@ -37,7 +37,10 @@ public static class Cloud3WirelessPacketBuilder
     public const byte CommandSetAutoPowerOff = 0x02;   // 2
     public const byte CommandSetMicMute = 0x03;        // 3 (documented only)
     public const byte CommandSetSilentMode = 0x04;     // 4 (documented only)
-    public const byte CommandSetSidetoneVolume = 0x05; // 5 (documented only; scale unconfirmed)
+    public const byte CommandSetSidetoneVolume = 0x05; // 5 (0x00..0x05, 6 discrete steps; verified on 0x05B7)
+
+    public const byte MinSidetoneVolume = 0x00;
+    public const byte MaxSidetoneVolume = 0x05;
 
     // Unsolicited async event opcodes
     public const byte EventMicMuteChanged = 0x0A;        // 10
@@ -80,8 +83,41 @@ public static class Cloud3WirelessPacketBuilder
     public static byte[] BuildSetSidetoneEnabled(bool enabled, int reportLength = DefaultReportLength) =>
         CreateFrame(CommandSetSidetoneToggle, enabled ? (byte)0x01 : (byte)0x00, reportLength);
 
+    public static byte ClampSidetoneVolume(byte rawVolume) =>
+        Math.Clamp(rawVolume, MinSidetoneVolume, MaxSidetoneVolume);
+
+    public static byte PercentToSidetoneVolume(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        int step = (int)Math.Round(
+            clamped * (double)MaxSidetoneVolume / 100.0,
+            MidpointRounding.AwayFromZero);
+        return (byte)Math.Clamp(step, MinSidetoneVolume, MaxSidetoneVolume);
+    }
+
+    public static int SidetoneVolumeToPercent(byte rawVolume)
+    {
+        byte clamped = ClampSidetoneVolume(rawVolume);
+        int percent = (int)Math.Round(
+            clamped * 100.0 / MaxSidetoneVolume,
+            MidpointRounding.AwayFromZero);
+        return Math.Clamp(percent, 0, 100);
+    }
+
     public static byte[] BuildGetSidetoneVolume(int reportLength = DefaultReportLength) =>
         CreateFrame(CommandGetSidetoneVolume, 0x00, reportLength);
+
+    public static byte[] BuildSetSidetoneVolume(int percent, int reportLength = DefaultReportLength) =>
+        BuildSetSidetoneVolumeClamped(PercentToSidetoneVolume(percent), reportLength);
+
+    public static byte[] BuildSetSidetoneVolumeClamped(byte rawVolume, int reportLength = DefaultReportLength) =>
+        CreateFrame(CommandSetSidetoneVolume, ClampSidetoneVolume(rawVolume), reportLength);
+
+    /// <summary>
+    /// Builds an unclamped SET 0x05 frame for opt-in hardware probe boundary testing only.
+    /// </summary>
+    internal static byte[] BuildSetSidetoneVolumeRaw(byte rawVolume, int reportLength = DefaultReportLength) =>
+        CreateFrame(CommandSetSidetoneVolume, rawVolume, reportLength);
 
     public static byte[] BuildGetAutoPowerOff(int reportLength = DefaultReportLength) =>
         CreateFrame(CommandGetAutoPowerOff, 0x00, reportLength);
@@ -230,6 +266,30 @@ public static class Cloud3WirelessPacketBuilder
         }
 
         colorCode = response[2];
+        return true;
+    }
+
+    public static bool TryParseSidetoneVolume(ReadOnlySpan<byte> response, out byte rawVolume)
+    {
+        rawVolume = 0;
+        if (response.Length < 3 || response[0] != ReportId || response[1] != CommandGetSidetoneVolume)
+        {
+            return false;
+        }
+
+        rawVolume = response[2];
+        return true;
+    }
+
+    public static bool TryParseSidetoneVolumePercent(ReadOnlySpan<byte> response, out int percent)
+    {
+        percent = 0;
+        if (!TryParseSidetoneVolume(response, out byte rawVolume))
+        {
+            return false;
+        }
+
+        percent = SidetoneVolumeToPercent(rawVolume);
         return true;
     }
 

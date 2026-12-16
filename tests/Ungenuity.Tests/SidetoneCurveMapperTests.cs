@@ -1,5 +1,6 @@
 using System.Globalization;
 using Ungenuity.App.Services;
+using Ungenuity.Core.Models;
 
 namespace Ungenuity.Tests;
 
@@ -74,5 +75,49 @@ public sealed class SidetoneCurveMapperTests
         {
             CultureInfo.CurrentCulture = originalCulture;
         }
+    }
+
+    [Fact]
+    public void Symmetric6DbRange_MapsLinearlyAndFormatsSignedDbWithInvariantCulture()
+    {
+        SidetoneGainRange range = SidetoneGainRange.Symmetric6Db;
+
+        foreach (int pct in new[] { 0, 25, 50, 75, 100 })
+        {
+            Assert.Equal(pct, SidetoneCurveMapper.UiPercentToDriverPercent(pct, range));
+            Assert.Equal(pct, SidetoneCurveMapper.DriverPercentToUiPercent(pct, range));
+        }
+
+        CultureInfo originalCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("fr-FR");
+            Assert.Equal("-6.0 dB", SidetoneCurveMapper.FormatDbFromUiPercent(0, range));
+            Assert.Equal("-3.0 dB", SidetoneCurveMapper.FormatDbFromUiPercent(25, range));
+            Assert.Equal("0.0 dB", SidetoneCurveMapper.FormatDbFromUiPercent(50, range));
+            Assert.Equal("+3.0 dB", SidetoneCurveMapper.FormatDbFromUiPercent(75, range));
+            Assert.Equal("+6.0 dB", SidetoneCurveMapper.FormatDbFromUiPercent(100, range));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = originalCulture;
+        }
+    }
+
+    [Fact]
+    public void DiscreteSteps0To5Range_MapsLinearlyAndFormatsDiscreteLevels()
+    {
+        SidetoneGainRange range = SidetoneGainRange.DiscreteSteps0To5;
+
+        foreach (int pct in new[] { 0, 20, 40, 60, 80, 100 })
+        {
+            Assert.Equal(pct, SidetoneCurveMapper.UiPercentToDriverPercent(pct, range));
+            Assert.Equal(pct, SidetoneCurveMapper.DriverPercentToUiPercent(pct, range));
+        }
+
+        Assert.Equal("Level 0 / 5", SidetoneCurveMapper.FormatDbFromUiPercent(0, range));
+        Assert.Equal("Level 1 / 5", SidetoneCurveMapper.FormatDbFromUiPercent(20, range));
+        Assert.Equal("Level 3 / 5", SidetoneCurveMapper.FormatDbFromUiPercent(60, range));
+        Assert.Equal("Level 5 / 5", SidetoneCurveMapper.FormatDbFromUiPercent(100, range));
     }
 }

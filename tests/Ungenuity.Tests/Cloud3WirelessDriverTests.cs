@@ -25,12 +25,14 @@ public sealed class Cloud3WirelessDriverTests
         Assert.Equal(HeadsetAudioTarget.Cloud3Wireless, driver.AudioTarget);
         Assert.Equal(
             HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.SidetoneLevel |
             HeadsetCapabilities.BatteryStatus |
             HeadsetCapabilities.AutoPowerOff |
             HeadsetCapabilities.HardwareMicMuteEvents,
             driver.Capabilities);
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.Experimental));
-        Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
+        Assert.True(driver.Capabilities.HasFlag(HeadsetCapabilities.SidetoneLevel));
+        Assert.Equal(SidetoneGainRange.DiscreteSteps0To5, driver.SidetoneGainRange);
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.VoicePrompts));
         Assert.False(driver.Capabilities.HasFlag(HeadsetCapabilities.HardwareEq));
         Assert.IsAssignableFrom<IBatteryMonitor>(driver);
@@ -100,6 +102,9 @@ public sealed class Cloud3WirelessDriverTests
                 case Cloud3WirelessPacketBuilder.CommandGetSidetoneToggle:
                     stream.EnqueueInputReport([0x66, 0x84, 0x01]);
                     break;
+                case Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume:
+                    stream.EnqueueInputReport([0x66, 0x88, 0x03]);
+                    break;
                 case Cloud3WirelessPacketBuilder.CommandGetAutoPowerOff:
                     stream.EnqueueInputReport([0x66, 0x85, 20]);
                     break;
@@ -111,7 +116,8 @@ public sealed class Cloud3WirelessDriverTests
         await using var driver = new Cloud3WirelessDriver(
             transport,
             queryTimeout: TimeSpan.FromMilliseconds(200),
-            fallbackPollInterval: Timeout.InfiniteTimeSpan);
+            fallbackPollInterval: Timeout.InfiniteTimeSpan,
+            sidetoneReadbackDelay: TimeSpan.Zero);
 
         await driver.ConnectAsync();
 
@@ -121,18 +127,86 @@ public sealed class Cloud3WirelessDriverTests
         Assert.True(await driver.IsChargingAsync());
         Assert.True(driver.IsHardwareMicMuted);
         Assert.True(await driver.GetSidetoneEnabledAsync());
+        Assert.Equal(60, await driver.GetSidetoneLevelAsync());
         Assert.Equal(20, await driver.GetAutoPowerOffMinutesAsync());
 
         // SET writes use SendAsync and succeed without waiting for ACK
         await driver.SetSidetoneEnabledAsync(true);
+        await driver.SetSidetoneLevelAsync(80);
         await driver.SetAutoPowerOffMinutesAsync(30);
         Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
 
         Assert.Contains(stream.SentReports, r => r.Length == 64 && r[0] == 0x66 && r[1] == 0x01 && r[2] == 0x01);
+        Assert.Contains(stream.SentReports, r => r.Length == 64 && r[0] == 0x66 && r[1] == 0x05 && r[2] == 0x04);
         Assert.Contains(stream.SentReports, r => r.Length == 64 && r[0] == 0x66 && r[1] == 0x02 && r[2] == 30);
+    }
 
-        await Assert.ThrowsAsync<NotSupportedException>(() => driver.GetSidetoneLevelAsync());
-        await Assert.ThrowsAsync<NotSupportedException>(() => driver.SetSidetoneLevelAsync(50));
+    [Fact]
+    public async Task SidetoneLevel_DoubleGetsFlushDongleCacheClamps0To5AndUpdatesCache()
+    {
+        int get0x88Count = 0;
+        var stream = new FakeInterruptStream(maxIn: 62, maxOut: 62);
+        stream.OnWriteAction = frame =>
+        {
+            switch (frame[1])
+            {
+                case Cloud3WirelessPacketBuilder.CommandGetWirelessStatus:
+                    stream.EnqueueInputReport([0x66, 0x82, 0x01]);
+                    break;
+                case Cloud3WirelessPacketBuilder.CommandGetBattery:
+                    stream.EnqueueInputReport([0x66, 0x89, 0x01, 0x00, 80]);
+                    break;
+                case Cloud3WirelessPacketBuilder.CommandGetCharging:
+                    stream.EnqueueInputReport([0x66, 0x8A, 0x00]);
+                    break;
+                case Cloud3WirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x66, 0x86, 0x00]);
+                    break;
+                case Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume:
+                    get0x88Count++;
+                    // ConnectAsync does 1st GET (0x00), then GetSidetoneLevelAsync does stale (0x01) + settled (0x04)
+                    byte replyVal = get0x88Count switch
+                    {
+                        1 => 0x00,
+                        2 => 0x01,
+                        _ => 0x04,
+                    };
+                    stream.EnqueueInputReport([0x66, 0x88, replyVal]);
+                    break;
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = stream, IsPresent = true };
+        await using var driver = new Cloud3WirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(200),
+            fallbackPollInterval: Timeout.InfiniteTimeSpan,
+            sidetoneReadbackDelay: TimeSpan.Zero);
+
+        await driver.ConnectAsync();
+        Assert.Equal(0, driver.CachedSidetoneLevelPercent);
+
+        // Double-GET flushes stale 0x01 and returns settled 0x04 (80%)
+        get0x88Count = 1;
+        stream.SentReports.Clear();
+        int level = await driver.GetSidetoneLevelAsync();
+        Assert.Equal(80, level);
+        Assert.Equal(80, driver.CachedSidetoneLevelPercent);
+        Assert.Equal(2, stream.SentReports.Count(r => r[1] == Cloud3WirelessPacketBuilder.CommandGetSidetoneVolume));
+
+        // SET clamps to 0x00..0x05 and updates cached state
+        stream.SentReports.Clear();
+        await driver.SetSidetoneLevelAsync(-10);
+        Assert.Equal([0x66, 0x05, 0x00], stream.SentReports.Last()[..3]);
+        Assert.Equal(0, driver.CachedSidetoneLevelPercent);
+
+        await driver.SetSidetoneLevelAsync(60);
+        Assert.Equal([0x66, 0x05, 0x03], stream.SentReports.Last()[..3]);
+        Assert.Equal(60, driver.CachedSidetoneLevelPercent);
+
+        await driver.SetSidetoneLevelAsync(150);
+        Assert.Equal([0x66, 0x05, 0x05], stream.SentReports.Last()[..3]);
+        Assert.Equal(100, driver.CachedSidetoneLevelPercent);
     }
 
     [Fact]

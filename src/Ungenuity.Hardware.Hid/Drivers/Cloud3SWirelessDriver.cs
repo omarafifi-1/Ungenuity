@@ -24,6 +24,7 @@ public sealed class Cloud3SWirelessDriver
     public const string DefaultDisplayName = "HyperX Cloud III S Wireless";
     public const HeadsetCapabilities SupportedCapabilities =
         HeadsetCapabilities.SidetoneToggle |
+        HeadsetCapabilities.SidetoneLevel |
         HeadsetCapabilities.BatteryStatus |
         HeadsetCapabilities.AutoPowerOff |
         HeadsetCapabilities.VoicePrompts |
@@ -51,6 +52,7 @@ public sealed class Cloud3SWirelessDriver
     private int _connectionState = (int)HeadsetConnectionState.Disconnected;
     private int _lastBatteryPercent = -1;
     private bool _lastIsCharging;
+    private int _lastSidetoneLevelPercent = -1;
     private int _hardwareMicMuted = -1;
     private bool? _hardwareEqEnabled;
     private int _pollInFlight;
@@ -101,6 +103,8 @@ public sealed class Cloud3SWirelessDriver
 
     public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3SWireless;
 
+    public SidetoneGainRange SidetoneGainRange => SidetoneGainRange.Symmetric6Db;
+
     public HeadsetConnectionState ConnectionState => (HeadsetConnectionState)Volatile.Read(ref _connectionState);
 
     public bool IsConnected => ConnectionState == HeadsetConnectionState.Connected;
@@ -111,6 +115,17 @@ public sealed class Cloud3SWirelessDriver
         0 => false,
         _ => null,
     };
+
+    internal int? CachedSidetoneLevelPercent
+    {
+        get
+        {
+            lock (_telemetryGate)
+            {
+                return _lastSidetoneLevelPercent >= 0 ? _lastSidetoneLevelPercent : null;
+            }
+        }
+    }
 
     public event EventHandler<bool>? ConnectionChanged;
 
@@ -332,11 +347,38 @@ public sealed class Cloud3SWirelessDriver
         await SendWithPacingAsync(session, [frame], cancellationToken).ConfigureAwait(false);
     }
 
-    public Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Sidetone gain level is firmware-dependent and not enabled on HyperX Cloud III S Wireless.");
+    public async Task<int> GetSidetoneLevelAsync(CancellationToken cancellationToken = default)
+    {
+        HidInterruptSession session = EnsureConnectedSession();
+        byte[] request = Cloud3SWirelessPacketBuilder.BuildGetSidetoneLevel(session.MaxOutputReportLength);
+        byte[] reply = await ExecuteQueryAsync(
+            session,
+            request,
+            packet => Cloud3SWirelessPacketBuilder.IsCommandReply(
+                packet.Span,
+                Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel),
+            "Cloud3SWireless.GetSidetoneLevel",
+            cancellationToken).ConfigureAwait(false);
 
-    public Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default) =>
-        throw new NotSupportedException("Sidetone gain level is firmware-dependent and not enabled on HyperX Cloud III S Wireless.");
+        if (!Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelSignedByte(reply, out sbyte levelDb, out _))
+        {
+            throw new InvalidOperationException("Unexpected sidetone level response from Cloud III S Wireless receiver.");
+        }
+
+        int percent = Cloud3SWirelessPacketBuilder.SidetoneLevelDbToPercent(levelDb);
+        RecordSidetoneLevelPercent(percent);
+        return percent;
+    }
+
+    public async Task SetSidetoneLevelAsync(int level, CancellationToken cancellationToken = default)
+    {
+        HidInterruptSession session = EnsureConnectedSession();
+        int clampedPercent = Math.Clamp(level, 0, 100);
+        sbyte levelDb = Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(clampedPercent);
+        byte[] frame = Cloud3SWirelessPacketBuilder.BuildSetSidetoneLevelDb(levelDb, session.MaxOutputReportLength);
+        await SendWithPacingAsync(session, [frame], cancellationToken).ConfigureAwait(false);
+        RecordSidetoneLevelPercent(Cloud3SWirelessPacketBuilder.SidetoneLevelDbToPercent(levelDb));
+    }
 
     public async Task<int> GetAutoPowerOffMinutesAsync(CancellationToken cancellationToken = default)
     {
@@ -759,6 +801,25 @@ public sealed class Cloud3SWirelessDriver
             // Best-effort initial mic mute read.
         }
 
+        try
+        {
+            byte[] sidetoneLevelReply = await session.QueryAsync(
+                Cloud3SWirelessPacketBuilder.BuildGetSidetoneLevel(session.MaxOutputReportLength),
+                p => Cloud3SWirelessPacketBuilder.IsCommandReply(p.Span, Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel),
+                _queryTimeout,
+                cancellationToken,
+                "Cloud3SWireless.GetSidetoneLevel").ConfigureAwait(false);
+
+            if (Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelSignedByte(sidetoneLevelReply, out sbyte levelDb, out _))
+            {
+                RecordSidetoneLevelPercent(Cloud3SWirelessPacketBuilder.SidetoneLevelDbToPercent(levelDb));
+            }
+        }
+        catch (Exception ex) when (ex is TimeoutException or IOException or ObjectDisposedException or OperationCanceledException)
+        {
+            // Best-effort initial sidetone level read; older firmware may not reply.
+        }
+
         return (batteryLevel, batteryStatus, micMute);
     }
 
@@ -1081,12 +1142,22 @@ public sealed class Cloud3SWirelessDriver
         return prev != next ? muted : null;
     }
 
+    private void RecordSidetoneLevelPercent(int percent)
+    {
+        int clamped = Math.Clamp(percent, 0, 100);
+        lock (_telemetryGate)
+        {
+            _lastSidetoneLevelPercent = clamped;
+        }
+    }
+
     private void ResetTelemetryOnStandbyOrDisconnect()
     {
         lock (_telemetryGate)
         {
             _lastBatteryPercent = -1;
             _lastIsCharging = false;
+            _lastSidetoneLevelPercent = -1;
         }
 
         Interlocked.Exchange(ref _hardwareMicMuted, -1);

@@ -145,4 +145,65 @@ public sealed class Cloud3SWirelessPacketBuilderTests
         Assert.True(Cloud3SWirelessPacketBuilder.TryParseNotification([0x05, 0x00], out var telUnmuted));
         Assert.False(telUnmuted.BoolValue);
     }
+
+    [Fact]
+    public void SidetoneLevel_MapsClampsAndRoundTripsAll13SignedDbSteps()
+    {
+        // Anchors: 0% -> -6 (0xFA), 50% -> 0 (0x00), 100% -> +6 (0x06)
+        Assert.Equal((sbyte)-6, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(-20));
+        Assert.Equal((sbyte)-6, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(0));
+        Assert.Equal((sbyte)-3, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(25));
+        Assert.Equal((sbyte)0, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(50));
+        Assert.Equal((sbyte)3, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(75));
+        Assert.Equal((sbyte)6, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(100));
+        Assert.Equal((sbyte)6, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(150));
+
+        Assert.Equal((byte)0xFA, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelByte(0));
+        Assert.Equal((byte)0x00, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelByte(50));
+        Assert.Equal((byte)0x06, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelByte(100));
+
+        // All 13 signed dB steps (-6..+6) round-trip cleanly through percent
+        for (sbyte db = -6; db <= 6; db++)
+        {
+            int pct = Cloud3SWirelessPacketBuilder.SidetoneLevelDbToPercent(db);
+            Assert.InRange(pct, 0, 100);
+            Assert.Equal(db, Cloud3SWirelessPacketBuilder.PercentToSidetoneLevelDb(pct));
+        }
+
+        // Exact SET 0x44 framing across 64 and 65 byte report lengths
+        foreach (int len in new[] { 64, 65 })
+        {
+            byte[] minPkt = Cloud3SWirelessPacketBuilder.BuildSetSidetoneLevel(0, len);
+            byte[] midPkt = Cloud3SWirelessPacketBuilder.BuildSetSidetoneLevel(50, len);
+            byte[] maxPkt = Cloud3SWirelessPacketBuilder.BuildSetSidetoneLevel(100, len);
+
+            Assert.Equal(len, minPkt.Length);
+            Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0xFA], minPkt[..7]);
+            Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0x00], midPkt[..7]);
+            Assert.Equal([0x0C, 0x02, 0x03, 0x00, 0x00, 0x44, 0x06], maxPkt[..7]);
+        }
+
+        // GET 0x45 parsing handles 0xFF as -1 dB (42%) while flagging ambiguity
+        Assert.True(Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelSignedByte(
+            [0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0xFF],
+            out sbyte minusOneDb,
+            out bool ambiguous));
+        Assert.Equal((sbyte)-1, minusOneDb);
+        Assert.True(ambiguous);
+        Assert.True(Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelPercent(
+            [0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0xFF],
+            out int minusOnePct));
+        Assert.Equal(42, minusOnePct);
+
+        Assert.True(Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelSignedByte(
+            [0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0xFA],
+            out sbyte minDb,
+            out bool minAmbiguous));
+        Assert.Equal((sbyte)-6, minDb);
+        Assert.False(minAmbiguous);
+
+        Assert.False(Cloud3SWirelessPacketBuilder.TryParseSidetoneLevelSignedByte(
+            [0x0C, 0x02, 0x03, 0x01, 0x00, 0x16, 0x01],
+            out _));
+    }
 }

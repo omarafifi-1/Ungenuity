@@ -1,10 +1,12 @@
 using System.Globalization;
+using Ungenuity.Core.Models;
 
 namespace Ungenuity.App.Services;
 
 /// <summary>
-/// Perceptual curve mapper between UI sidetone slider values (0..100%) and hardware driver
-/// levels (0..100%, mapped by the driver to 0xC4..0xFA / -60..-6 dB).
+/// Maps between UI sidetone slider values (0..100%) and hardware driver levels (0..100%),
+/// applying either a perceptual power curve (e.g. Cloud III Wired -60..-6 dB) or linear scaling
+/// (e.g. Cloud III S Wireless -6..+6 dB) according to <see cref="SidetoneGainRange"/>.
 /// </summary>
 public static class SidetoneCurveMapper
 {
@@ -14,11 +16,23 @@ public static class SidetoneCurveMapper
 
     /// <summary>
     /// Maps a UI slider percentage (0..100) to the hardware driver percentage (0..100)
-    /// using a perceptual power curve so low-to-mid slider travel remains audibly responsive.
+    /// using the default perceptual power curve.
     /// </summary>
-    public static int UiPercentToDriverPercent(int uiPercent)
+    public static int UiPercentToDriverPercent(int uiPercent) =>
+        UiPercentToDriverPercent(uiPercent, SidetoneGainRange.Cloud3WiredDefault);
+
+    /// <summary>
+    /// Maps a UI slider percentage (0..100) to the hardware driver percentage (0..100)
+    /// using the supplied <see cref="SidetoneGainRange"/> curve mode.
+    /// </summary>
+    public static int UiPercentToDriverPercent(int uiPercent, SidetoneGainRange? gainRange)
     {
         int clamped = Math.Clamp(uiPercent, 0, 100);
+        if (gainRange is { UsePerceptualCurve: false })
+        {
+            return clamped;
+        }
+
         if (clamped == 0)
         {
             return 0;
@@ -38,11 +52,24 @@ public static class SidetoneCurveMapper
     }
 
     /// <summary>
-    /// Inverse mapping from hardware driver percentage (0..100) back to UI slider percentage (0..100).
+    /// Inverse mapping from hardware driver percentage (0..100) back to UI slider percentage (0..100)
+    /// using the default perceptual power curve.
     /// </summary>
-    public static int DriverPercentToUiPercent(int driverPercent)
+    public static int DriverPercentToUiPercent(int driverPercent) =>
+        DriverPercentToUiPercent(driverPercent, SidetoneGainRange.Cloud3WiredDefault);
+
+    /// <summary>
+    /// Inverse mapping from hardware driver percentage (0..100) back to UI slider percentage (0..100)
+    /// using the supplied <see cref="SidetoneGainRange"/> curve mode.
+    /// </summary>
+    public static int DriverPercentToUiPercent(int driverPercent, SidetoneGainRange? gainRange)
     {
         int clamped = Math.Clamp(driverPercent, 0, 100);
+        if (gainRange is { UsePerceptualCurve: false })
+        {
+            return clamped;
+        }
+
         if (clamped == 0)
         {
             return 0;
@@ -64,21 +91,62 @@ public static class SidetoneCurveMapper
     /// <summary>
     /// Estimates the hardware sidetone gain in dB (-60..-6 dB) from a driver percentage (0..100).
     /// </summary>
-    public static double EstimateDbFromDriverPercent(int driverPercent)
+    public static double EstimateDbFromDriverPercent(int driverPercent) =>
+        EstimateDbFromDriverPercent(driverPercent, SidetoneGainRange.Cloud3WiredDefault);
+
+    /// <summary>
+    /// Estimates the hardware sidetone gain in dB from a driver percentage (0..100) using <paramref name="gainRange"/>.
+    /// </summary>
+    public static double EstimateDbFromDriverPercent(int driverPercent, SidetoneGainRange? gainRange)
     {
+        SidetoneGainRange range = gainRange ?? SidetoneGainRange.Cloud3WiredDefault;
         int clamped = Math.Clamp(driverPercent, 0, 100);
-        return MinDb + (clamped / 100.0) * (MaxDb - MinDb);
+        return range.MinDb + (clamped / 100.0) * (range.MaxDb - range.MinDb);
     }
 
     /// <summary>
     /// Estimates the resulting hardware sidetone gain in dB (-60..-6 dB) from a UI slider percentage (0..100).
     /// </summary>
     public static double EstimateDbFromUiPercent(int uiPercent) =>
-        EstimateDbFromDriverPercent(UiPercentToDriverPercent(uiPercent));
+        EstimateDbFromUiPercent(uiPercent, SidetoneGainRange.Cloud3WiredDefault);
+
+    /// <summary>
+    /// Estimates the resulting hardware sidetone gain in dB from a UI slider percentage (0..100) using <paramref name="gainRange"/>.
+    /// </summary>
+    public static double EstimateDbFromUiPercent(int uiPercent, SidetoneGainRange? gainRange) =>
+        EstimateDbFromDriverPercent(UiPercentToDriverPercent(uiPercent, gainRange), gainRange);
 
     /// <summary>
     /// Formats the estimated hardware sidetone gain in dB with invariant culture formatting.
     /// </summary>
     public static string FormatDbFromUiPercent(int uiPercent) =>
-        string.Create(CultureInfo.InvariantCulture, $"{EstimateDbFromUiPercent(uiPercent):0.0} dB");
+        FormatDbFromUiPercent(uiPercent, SidetoneGainRange.Cloud3WiredDefault);
+
+    /// <summary>
+    /// Formats the estimated hardware sidetone gain in dB with invariant culture formatting using <paramref name="gainRange"/>.
+    /// </summary>
+    public static string FormatDbFromUiPercent(int uiPercent, SidetoneGainRange? gainRange)
+    {
+        SidetoneGainRange range = gainRange ?? SidetoneGainRange.Cloud3WiredDefault;
+        if (range.DiscreteStepMax is int maxStep and > 0)
+        {
+            int step = (int)Math.Round(
+                Math.Clamp(uiPercent, 0, 100) * maxStep / 100.0,
+                MidpointRounding.AwayFromZero);
+            return string.Create(CultureInfo.InvariantCulture, $"Level {Math.Clamp(step, 0, maxStep)} / {maxStep}");
+        }
+
+        double db = EstimateDbFromUiPercent(uiPercent, range);
+        if (Math.Abs(db) < 0.05)
+        {
+            db = 0.0;
+        }
+
+        if (range.MaxDb > 0.0 && db > 0.0)
+        {
+            return string.Create(CultureInfo.InvariantCulture, $"+{db:0.0} dB");
+        }
+
+        return string.Create(CultureInfo.InvariantCulture, $"{db:0.0} dB");
+    }
 }
