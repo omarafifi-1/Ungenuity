@@ -1,0 +1,223 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:Ungenuity.App.Avalonia.Controls">
+
+  <!-- Action Buttons: Primary (Cobalt), Secondary (Elevated Slate), Warning (Amber), Ghost -->
+  <ControlTheme x:Key="{x:Type Button}" TargetType="Button">
+    <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    <Setter Property="Padding" Value="{DynamicResource ButtonPadding}" />
+    <Setter Property="MinHeight" Value="36" />
+    <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_Border"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <ContentPresenter Name="PART_ContentPresenter"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                            VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
+                            TextElement.Foreground="{TemplateBinding Foreground}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:pointerover, ^.hover-preview">
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleHover}" />
+      <Setter Property="Background" Value="#20293D" />
+    </Style>
+
+    <Style Selector="^:pressed">
+      <Setter Property="Opacity" Value="0.88" />
+    </Style>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Background" Value="{DynamicResource BgDisabled}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="Opacity" Value="0.60" />
+    </Style>
+
+    <!-- Borderless flat window caption button (hover pill reveal only) -->
+    <Style Selector="^.window-caption">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Width" Value="30" />
+      <Setter Property="Height" Value="28" />
+      <Setter Property="MinHeight" Value="28" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="6" />
+    </Style>
+    <Style Selector="^.window-caption:pointerover, ^.window-caption.hover-preview">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+    </Style>
+
+    <!-- Compact action button for tight horizontal toolbars/bars -->
+    <Style Selector="^.compact">
+      <Setter Property="Padding" Value="10,6" />
+      <Setter Property="MinHeight" Value="34" />
+    </Style>
+
+    <!-- Tall primary hit target (>= 46px) -->
+    <Style Selector="^.tall">
+      <Setter Property="MinHeight" Value="{DynamicResource HitTargetPrimary}" />
+      <Setter Property="Padding" Value="16,10" />
+    </Style>
+
+    <!-- Primary Cobalt Action -->
+    <Style Selector="^.primary">
+      <Setter Property="Background" Value="{DynamicResource AccentSecondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentSecondaryHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="^.primary:pointerover, ^.primary.hover-preview">
+      <Setter Property="Background" Value="{DynamicResource AccentSecondaryHover}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+    <Style Selector="^.primary:pressed">
+      <Setter Property="Background" Value="{DynamicResource AccentSecondaryPressed}" />
+    </Style>
+    <Style Selector="^.primary:disabled">
+      <Setter Property="Background" Value="#164E63" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+
+    <!-- Secondary Slate Action -->
+    <Style Selector="^.secondary">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+    <Style Selector="^.secondary:pointerover, ^.secondary.hover-preview">
+      <Setter Property="Background" Value="#20293C" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+
+    <!-- Warning / Muted Amber Action -->
+    <Style Selector="^.warning">
+      <Setter Property="Background" Value="{DynamicResource StatusWarningTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusWarningBorder}" />
+      <Setter Property="Foreground" Value="{DynamicResource StatusWarning}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+    <Style Selector="^.warning:pointerover, ^.warning.hover-preview">
+      <Setter Property="Background" Value="#2DF59E0B" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusWarning}" />
+    </Style>
+
+    <!-- Solid Warning Amber Action -->
+    <Style Selector="^.warning-solid">
+      <Setter Property="Background" Value="{DynamicResource StatusWarning}" />
+      <Setter Property="BorderBrush" Value="#FBBF24" />
+      <Setter Property="Foreground" Value="#0A0D15" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
+    <!-- Active Cyan Outline Action -->
+    <Style Selector="^.cyan-active">
+      <Setter Property="Background" Value="{DynamicResource AccentPrimaryTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+  </ControlTheme>
+
+  <!-- Status Pill ControlTheme (999px radius) -->
+  <ControlTheme x:Key="{x:Type controls:StatusPill}" TargetType="controls:StatusPill">
+    <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusPill}" />
+    <Setter Property="Padding" Value="{DynamicResource PillPadding}" />
+    <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+    <Setter Property="FontFeatures" Value="+tnum" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeMicro}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Ellipse Name="PART_Dot"
+                     Width="6"
+                     Height="6"
+                     Fill="{TemplateBinding Foreground}"
+                     IsVisible="{TemplateBinding ShowDot}"
+                     VerticalAlignment="Center" />
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              TextElement.Foreground="{TemplateBinding Foreground}"
+                              VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^.compact">
+      <Setter Property="Padding" Value="8,4" />
+    </Style>
+
+    <Style Selector="^:success">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:success /template/ Ellipse#PART_Dot">
+      <Setter Property="Fill" Value="{DynamicResource StatusSuccess}" />
+    </Style>
+
+    <Style Selector="^:info">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:info /template/ Ellipse#PART_Dot">
+      <Setter Property="Fill" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+
+    <Style Selector="^:warning">
+      <Setter Property="Background" Value="{DynamicResource StatusWarningTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource StatusWarningBorder}" />
+      <Setter Property="Foreground" Value="{DynamicResource StatusWarning}" />
+    </Style>
+
+    <Style Selector="^:warning /template/ Ellipse#PART_Dot">
+      <Setter Property="Fill" Value="{DynamicResource StatusWarning}" />
+    </Style>
+
+    <Style Selector="^:muted">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+    </Style>
+
+    <Style Selector="^:muted /template/ Ellipse#PART_Dot">
+      <Setter Property="Fill" Value="{DynamicResource TextMuted}" />
+    </Style>
+  </ControlTheme>
+
+</ResourceDictionary>

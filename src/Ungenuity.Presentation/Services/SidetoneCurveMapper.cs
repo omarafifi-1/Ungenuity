@@ -1,7 +1,7 @@
 using System.Globalization;
 using Ungenuity.Core.Models;
 
-namespace Ungenuity.App.Services;
+namespace Ungenuity.Presentation.Services;
 
 /// <summary>
 /// Maps between UI sidetone slider values (0..100%) and hardware driver levels (0..100%),

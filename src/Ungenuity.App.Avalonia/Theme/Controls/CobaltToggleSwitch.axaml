@@ -1,0 +1,96 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!--
+    Cobalt Pill ToggleSwitch (docs/DESIGN_SYSTEM.md):
+    44x24px pill; #2563EB track when ON, #1E293B when OFF, #F8FAFC thumb with 140ms smooth transition.
+  -->
+  <ControlTheme x:Key="{x:Type ToggleSwitch}" TargetType="ToggleSwitch">
+    <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeBody}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="OnContent" Value="" />
+    <Setter Property="OffContent" Value="" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Grid ColumnDefinitions="*,Auto" VerticalAlignment="Center">
+          <ContentPresenter Grid.Column="0"
+                            Content="{TemplateBinding Content}"
+                            ContentTemplate="{TemplateBinding ContentTemplate}"
+                            VerticalAlignment="Center"
+                            Margin="0,0,12,0"
+                            IsVisible="{TemplateBinding Content, Converter={x:Static ObjectConverters.IsNotNull}}" />
+
+          <Border Name="PART_SwitchTrack"
+                  Grid.Column="1"
+                  Width="44"
+                  Height="24"
+                  CornerRadius="12"
+                  Background="{DynamicResource BorderSubtle}"
+                  BorderBrush="{DynamicResource BorderSubtleHover}"
+                  BorderThickness="1"
+                  Padding="2">
+            <Border.Transitions>
+              <Transitions>
+                <BrushTransition Property="Background" Duration="0:0:0.14" />
+                <BrushTransition Property="BorderBrush" Duration="0:0:0.14" />
+              </Transitions>
+            </Border.Transitions>
+
+            <Grid>
+              <!-- Required Avalonia ToggleSwitch template parts -->
+              <Canvas Name="PART_SwitchKnob"
+                      Width="38"
+                      Height="18"
+                      IsHitTestVisible="False"
+                      Opacity="0">
+                <Grid Name="PART_MovingKnobs" Width="18" Height="18" />
+              </Canvas>
+
+              <!-- Crisp 18px circular thumb with 140ms smooth slide -->
+              <Border Name="PART_VisualThumb"
+                      Width="18"
+                      Height="18"
+                      CornerRadius="9"
+                      HorizontalAlignment="Left"
+                      VerticalAlignment="Center"
+                      Background="{DynamicResource TextPrimary}">
+                <Border.Transitions>
+                  <Transitions>
+                    <TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.14" />
+                  </Transitions>
+                </Border.Transitions>
+              </Border>
+            </Grid>
+          </Border>
+        </Grid>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^ /template/ Border#PART_VisualThumb">
+      <Setter Property="RenderTransform" Value="translateX(0px)" />
+    </Style>
+
+    <Style Selector="^:pointerover /template/ Border#PART_SwitchTrack">
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+
+    <Style Selector="^:checked /template/ Border#PART_SwitchTrack">
+      <Setter Property="Background" Value="{DynamicResource AccentSecondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentSecondaryHover}" />
+    </Style>
+
+    <Style Selector="^:checked /template/ Border#PART_VisualThumb">
+      <Setter Property="RenderTransform" Value="translateX(20px)" />
+    </Style>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.45" />
+    </Style>
+  </ControlTheme>
+
+</ResourceDictionary>

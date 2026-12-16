@@ -1,0 +1,133 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:Ungenuity.App.Avalonia.Controls">
+
+  <ControlTheme x:Key="{x:Type controls:SegmentedModePill}" TargetType="controls:SegmentedModePill">
+    <Setter Property="Background" Value="{DynamicResource BgGraphWell}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusSegmentedTrack}" />
+    <Setter Property="Padding" Value="4" />
+    <Setter Property="SelectionMode" Value="Single" />
+    <Setter Property="ItemsPanel">
+      <ItemsPanelTemplate>
+        <UniformGrid Rows="1" ColumnSpacing="4" />
+      </ItemsPanelTemplate>
+    </Setter>
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <ItemsPresenter Name="PART_ItemsPresenter"
+                          ItemsPanel="{TemplateBinding ItemsPanel}" />
+        </Border>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.52" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type controls:SegmentedModeItem}" TargetType="controls:SegmentedModeItem">
+    <Setter Property="MinHeight" Value="{DynamicResource HitTargetPrimary}" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="BorderBrush" Value="Transparent" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+    <Setter Property="Foreground" Value="{DynamicResource TextSecondary}" />
+    <Setter Property="FontFamily" Value="{DynamicResource FontUi}" />
+    <Setter Property="FontSize" Value="{DynamicResource FontSizeMicro}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="Padding" Value="10,6" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="HorizontalContentAlignment" Value="Center" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_PillBorder"
+                MinHeight="{TemplateBinding MinHeight}"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                Padding="{TemplateBinding Padding}">
+          <StackPanel Orientation="Vertical"
+                      Spacing="3"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <Path Name="PART_Icon"
+                  Width="16"
+                  Height="16"
+                  Stretch="Uniform"
+                  HorizontalAlignment="Center"
+                  Stroke="{TemplateBinding Foreground}"
+                  StrokeThickness="1.7"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round"
+                  Data="{TemplateBinding IconData}"
+                  IsVisible="{TemplateBinding IconData, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <ContentPresenter Name="PART_ContentPresenter"
+                              Content="{TemplateBinding Content}"
+                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                              HorizontalAlignment="Center"
+                              VerticalAlignment="Center"
+                              TextElement.Foreground="{TemplateBinding Foreground}" />
+          </StackPanel>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:pointerover, ^:preview-hover">
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <!-- Default Active: subtle cyan glow tint + 1px #00E5FF border + #F8FAFC text -->
+    <Style Selector="^:selected">
+      <Setter Property="Background" Value="{DynamicResource AccentPrimaryTint}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentPrimary}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:selected /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+
+    <!-- Solid Cobalt Variant -->
+    <Style Selector="^:solid:selected">
+      <Setter Property="Background" Value="{DynamicResource AccentSecondary}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentSecondaryHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:solid:selected /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:solid:selected /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Foreground" Value="{DynamicResource TextMuted}" />
+      <Setter Property="Opacity" Value="0.55" />
+    </Style>
+
+    <Style Selector="^:solid:selected:disabled">
+      <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:solid:selected:disabled /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource TextPrimary}" />
+    </Style>
+
+    <Style Selector="^:solid:selected:disabled /template/ ContentPresenter#PART_ContentPresenter">
+      <Setter Property="TextElement.Foreground" Value="{DynamicResource TextPrimary}" />
+    </Style>
+  </ControlTheme>
+
+</ResourceDictionary>

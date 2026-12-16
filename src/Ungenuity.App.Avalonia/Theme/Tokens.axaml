@@ -1,0 +1,128 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:sys="clr-namespace:System;assembly=mscorlib">
+
+  <!-- Exact Palette Colors (docs/DESIGN_SYSTEM.md) -->
+  <Color x:Key="BgBaseColor">#0A0D15</Color>
+  <Color x:Key="BgSidebarColor">#0D111B</Color>
+  <Color x:Key="BgCardColor">#121723</Color>
+  <Color x:Key="BgCardElevatedColor">#181F2E</Color>
+  <Color x:Key="BgGraphWellColor">#0C101A</Color>
+
+  <Color x:Key="BorderSubtleColor">#1E293B</Color>
+  <Color x:Key="BorderSubtleHoverColor">#334155</Color>
+  <Color x:Key="BorderActiveColor">#00E5FF</Color>
+
+  <Color x:Key="AccentPrimaryColor">#00E5FF</Color>
+  <Color x:Key="AccentSecondaryColor">#0891B2</Color>
+  <Color x:Key="AccentSecondaryHoverColor">#06B6D4</Color>
+  <Color x:Key="AccentSecondaryPressedColor">#0E7490</Color>
+
+  <Color x:Key="AccentPrimaryTintColor">#1A00E5FF</Color>
+  <Color x:Key="AccentPrimaryGlowColor">#3300E5FF</Color>
+  <Color x:Key="BgNavHoverColor">#141A28</Color>
+  <Color x:Key="BgDisabledColor">#111622</Color>
+
+  <Color x:Key="StatusWarningColor">#F59E0B</Color>
+  <Color x:Key="StatusWarningTintColor">#1AF59E0B</Color>
+  <Color x:Key="StatusWarningBorderColor">#66F59E0B</Color>
+  <Color x:Key="StatusSuccessColor">#22C55E</Color>
+  <Color x:Key="StatusSuccessTintColor">#1A22C55E</Color>
+  <Color x:Key="StatusSuccessBorderColor">#6622C55E</Color>
+  <Color x:Key="AccentInfoTintColor">#1A00E5FF</Color>
+  <Color x:Key="AccentInfoBorderColor">#6600E5FF</Color>
+
+  <Color x:Key="TextPrimaryColor">#F8FAFC</Color>
+  <Color x:Key="TextSecondaryColor">#94A3B8</Color>
+  <Color x:Key="TextMutedColor">#64748B</Color>
+
+  <!-- Brushes -->
+  <SolidColorBrush x:Key="BgBase" Color="{StaticResource BgBaseColor}" />
+  <SolidColorBrush x:Key="BgSidebar" Color="{StaticResource BgSidebarColor}" />
+  <SolidColorBrush x:Key="BgCard" Color="{StaticResource BgCardColor}" />
+  <SolidColorBrush x:Key="BgCardElevated" Color="{StaticResource BgCardElevatedColor}" />
+  <SolidColorBrush x:Key="BgGraphWell" Color="{StaticResource BgGraphWellColor}" />
+
+  <SolidColorBrush x:Key="BorderSubtle" Color="{StaticResource BorderSubtleColor}" />
+  <SolidColorBrush x:Key="BorderSubtleHover" Color="{StaticResource BorderSubtleHoverColor}" />
+  <SolidColorBrush x:Key="BorderActive" Color="{StaticResource BorderActiveColor}" />
+
+  <SolidColorBrush x:Key="AccentPrimary" Color="{StaticResource AccentPrimaryColor}" />
+  <SolidColorBrush x:Key="AccentSecondary" Color="{StaticResource AccentSecondaryColor}" />
+  <SolidColorBrush x:Key="AccentSecondaryHover" Color="{StaticResource AccentSecondaryHoverColor}" />
+  <SolidColorBrush x:Key="AccentSecondaryPressed" Color="{StaticResource AccentSecondaryPressedColor}" />
+
+  <SolidColorBrush x:Key="AccentPrimaryTint" Color="{StaticResource AccentPrimaryTintColor}" />
+  <SolidColorBrush x:Key="AccentPrimaryGlow" Color="{StaticResource AccentPrimaryGlowColor}" />
+  <SolidColorBrush x:Key="BgNavHover" Color="{StaticResource BgNavHoverColor}" />
+  <SolidColorBrush x:Key="BgDisabled" Color="{StaticResource BgDisabledColor}" />
+
+  <SolidColorBrush x:Key="StatusWarning" Color="{StaticResource StatusWarningColor}" />
+  <SolidColorBrush x:Key="StatusWarningTint" Color="{StaticResource StatusWarningTintColor}" />
+  <SolidColorBrush x:Key="StatusWarningBorder" Color="{StaticResource StatusWarningBorderColor}" />
+  <SolidColorBrush x:Key="StatusSuccess" Color="{StaticResource StatusSuccessColor}" />
+  <SolidColorBrush x:Key="StatusSuccessTint" Color="{StaticResource StatusSuccessTintColor}" />
+  <SolidColorBrush x:Key="StatusSuccessBorder" Color="{StaticResource StatusSuccessBorderColor}" />
+  <SolidColorBrush x:Key="AccentInfoTint" Color="{StaticResource AccentInfoTintColor}" />
+  <SolidColorBrush x:Key="AccentInfoBorder" Color="{StaticResource AccentInfoBorderColor}" />
+
+  <SolidColorBrush x:Key="TextPrimary" Color="{StaticResource TextPrimaryColor}" />
+  <SolidColorBrush x:Key="TextSecondary" Color="{StaticResource TextSecondaryColor}" />
+  <SolidColorBrush x:Key="TextMuted" Color="{StaticResource TextMutedColor}" />
+
+  <!-- Gradients -->
+  <LinearGradientBrush x:Key="AccentGradient" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Color="#00E5FF" Offset="0" />
+    <GradientStop Color="#0284C7" Offset="1" />
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="AccentGradientHorizontal" StartPoint="0%,50%" EndPoint="100%,50%">
+    <GradientStop Color="#00E5FF" Offset="0" />
+    <GradientStop Color="#0284C7" Offset="1" />
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="AccentGradientVerticalSoft" StartPoint="50%,0%" EndPoint="50%,100%">
+    <GradientStop Color="#4400E5FF" Offset="0" />
+    <GradientStop Color="#1F0284C7" Offset="0.55" />
+    <GradientStop Color="#030284C7" Offset="1" />
+  </LinearGradientBrush>
+
+  <LinearGradientBrush x:Key="BrandIconTileBrush" StartPoint="0%,0%" EndPoint="100%,100%">
+    <GradientStop Color="#1D2638" Offset="0" />
+    <GradientStop Color="#101521" Offset="1" />
+  </LinearGradientBrush>
+
+  <!-- Typography -->
+  <FontFamily x:Key="FontUi">avares://Avalonia.Fonts.Inter/Assets#Inter, Inter, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="FontMono">avares://Ungenuity.App.Avalonia/Assets/Fonts#JetBrains Mono, JetBrains Mono, Consolas, monospace</FontFamily>
+
+  <sys:Double x:Key="FontSizeMicro">11</sys:Double>
+  <sys:Double x:Key="FontSizeCaption">12</sys:Double>
+  <sys:Double x:Key="FontSizeBody">13</sys:Double>
+  <sys:Double x:Key="FontSizeSubheading">15</sys:Double>
+  <sys:Double x:Key="FontSizeTitle">18</sys:Double>
+  <sys:Double x:Key="FontSizeMetric">24</sys:Double>
+  <sys:Double x:Key="FontSizeMetricHero">28</sys:Double>
+  <sys:Double x:Key="LetterSpacingMicro">0.8</sys:Double>
+
+  <!-- Spacing & Radii -->
+  <sys:Double x:Key="CardPaddingValue">16</sys:Double>
+  <sys:Double x:Key="CardGapValue">14</sys:Double>
+  <sys:Double x:Key="SectionGapValue">16</sys:Double>
+
+  <Thickness x:Key="CardPadding">16</Thickness>
+  <Thickness x:Key="CardHeaderMargin">0,0,0,12</Thickness>
+  <Thickness x:Key="PillPadding">10,4</Thickness>
+  <Thickness x:Key="ButtonPadding">14,8</Thickness>
+
+  <CornerRadius x:Key="RadiusWindow">12</CornerRadius>
+  <CornerRadius x:Key="RadiusCard">12</CornerRadius>
+  <CornerRadius x:Key="RadiusControl">8</CornerRadius>
+  <CornerRadius x:Key="RadiusSegmentedTrack">10</CornerRadius>
+  <CornerRadius x:Key="RadiusPill">999</CornerRadius>
+
+  <sys:Double x:Key="HitTargetPrimary">46</sys:Double>
+  <sys:Double x:Key="NavItemHeight">40</sys:Double>
+  <sys:Double x:Key="HairlineStroke">1</sys:Double>
+
+</ResourceDictionary>

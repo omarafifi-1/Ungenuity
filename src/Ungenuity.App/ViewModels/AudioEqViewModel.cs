@@ -3,6 +3,7 @@ using System.Globalization;
 using Ungenuity.App.Services;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
+using Ungenuity.Presentation.ViewModels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 

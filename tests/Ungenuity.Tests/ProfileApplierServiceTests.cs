@@ -2,6 +2,7 @@ using Ungenuity.App.Services;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
+using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.Tests;
 

@@ -1,0 +1,60 @@
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:controls="using:Ungenuity.App.Avalonia.Controls">
+
+  <ControlTheme x:Key="{x:Type controls:CardContainer}" TargetType="controls:CardContainer">
+    <Setter Property="Background" Value="{DynamicResource BgCard}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{DynamicResource RadiusCard}" />
+    <Setter Property="Padding" Value="{DynamicResource CardPadding}" />
+    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+    <Setter Property="VerticalContentAlignment" Value="Stretch" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Name="PART_CardBorder"
+                Background="{TemplateBinding Background}"
+                BorderBrush="{TemplateBinding BorderBrush}"
+                BorderThickness="{TemplateBinding BorderThickness}"
+                CornerRadius="{TemplateBinding CornerRadius}"
+                ClipToBounds="True">
+          <Grid>
+            <!-- Subtle top-edge gradient accent for active cards (no neon perimeter outline) -->
+            <Border Name="PART_ActiveAccentBar"
+                    Height="2"
+                    Margin="20,0"
+                    VerticalAlignment="Top"
+                    CornerRadius="1"
+                    Background="{DynamicResource AccentGradientHorizontal}"
+                    Opacity="0.65"
+                    IsVisible="False" />
+
+            <DockPanel LastChildFill="True" Margin="{TemplateBinding Padding}">
+              <Grid DockPanel.Dock="Top"
+                    ColumnDefinitions="*,Auto"
+                    Margin="0,0,0,12"
+                    IsVisible="{TemplateBinding Header, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+                <TextBlock Grid.Column="0"
+                           Classes="card-header"
+                           VerticalAlignment="Center"
+                           Text="{TemplateBinding Header}" />
+                <ContentPresenter Grid.Column="1"
+                                  Content="{TemplateBinding HeaderRight}"
+                                  VerticalAlignment="Center" />
+              </Grid>
+              <ContentPresenter Content="{TemplateBinding Content}"
+                                ContentTemplate="{TemplateBinding ContentTemplate}"
+                                HorizontalContentAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                VerticalContentAlignment="{TemplateBinding VerticalContentAlignment}" />
+            </DockPanel>
+          </Grid>
+        </Border>
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:active /template/ Border#PART_ActiveAccentBar">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+  </ControlTheme>
+
+</ResourceDictionary>

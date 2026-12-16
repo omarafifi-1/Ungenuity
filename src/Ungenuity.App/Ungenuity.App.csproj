@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ungenuity.Core\Ungenuity.Core.csproj" />
+    <ProjectReference Include="..\Ungenuity.Presentation\Ungenuity.Presentation.csproj" />
     <ProjectReference Include="..\Ungenuity.Hardware.Hid\Ungenuity.Hardware.Hid.csproj" />
     <ProjectReference Include="..\Ungenuity.Audio.Windows\Ungenuity.Audio.Windows.csproj" />
   </ItemGroup>

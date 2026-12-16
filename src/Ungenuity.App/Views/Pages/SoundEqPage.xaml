@@ -6,6 +6,7 @@
              xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
              xmlns:models="clr-namespace:Ungenuity.Core.Models;assembly=Ungenuity.Core"
              xmlns:vm="clr-namespace:Ungenuity.App.ViewModels"
+             xmlns:pvm="clr-namespace:Ungenuity.Presentation.ViewModels;assembly=Ungenuity.Presentation"
              mc:Ignorable="d"
              d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
              Foreground="{StaticResource UngenuityTextPrimaryBrush}"
@@ -208,7 +209,7 @@
                                 </ItemsPanelTemplate>
                             </ItemsControl.ItemsPanel>
                             <ItemsControl.ItemTemplate>
-                                <DataTemplate DataType="{x:Type vm:EqBandViewModel}">
+                                <DataTemplate DataType="{x:Type pvm:EqBandViewModel}">
                                     <StackPanel HorizontalAlignment="Center" Margin="2,0">
                                         <TextBlock Text="{Binding GainLabel}"
                                                    Typography.NumeralAlignment="Tabular"

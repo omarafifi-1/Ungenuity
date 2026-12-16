@@ -24,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Ungenuity.Core\Ungenuity.Core.csproj" />
+    <ProjectReference Include="..\..\src\Ungenuity.Presentation\Ungenuity.Presentation.csproj" />
     <ProjectReference Include="..\..\src\Ungenuity.Hardware.Hid\Ungenuity.Hardware.Hid.csproj" />
     <ProjectReference Include="..\..\src\Ungenuity.Audio.Windows\Ungenuity.Audio.Windows.csproj" />
     <ProjectReference Include="..\..\src\Ungenuity.App\Ungenuity.App.csproj" />

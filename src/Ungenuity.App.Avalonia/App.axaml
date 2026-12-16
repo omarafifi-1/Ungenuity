@@ -1,0 +1,21 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Ungenuity.App.Avalonia.App"
+             RequestedThemeVariant="Dark">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Tokens.axaml" />
+        <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/BrandAssets.axaml" />
+        <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/ControlThemes.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <FluentTheme />
+    <StyleInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/Typography.axaml" />
+  </Application.Styles>
+
+</Application>
