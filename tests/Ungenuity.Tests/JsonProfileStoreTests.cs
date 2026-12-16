@@ -69,7 +69,8 @@ public sealed class JsonProfileStoreTests : IDisposable
             SpatialMode: SpatialMode.HeSuVi,
             HeSuViWavPath: @"C:\Program Files\EqualizerAPO\config\HeSuVi\atmos.wav",
             SidetoneEnabled: true,
-            SidetoneLevelPercent: 72);
+            SidetoneLevelPercent: 72,
+            EqBypassed: true);
 
         await writerStore.SaveAsync(customProfile);
         await writerStore.SetActiveProfileIdAsync("cinema-hesuvi");
@@ -86,6 +87,7 @@ public sealed class JsonProfileStoreTests : IDisposable
         Assert.Equal(customProfile.HeSuViWavPath, loaded.HeSuViWavPath);
         Assert.Equal(customProfile.SidetoneEnabled, loaded.SidetoneEnabled);
         Assert.Equal(customProfile.SidetoneLevelPercent, loaded.SidetoneLevelPercent);
+        Assert.True(loaded.EqBypassed);
         Assert.Equal(customProfile.MicDspSettings, loaded.MicDspSettings);
         Assert.Equal(customProfile.EqProfile.PreampDb, loaded.EqProfile.PreampDb);
         Assert.Equal(customProfile.EqProfile.Bands, loaded.EqProfile.Bands);
@@ -251,5 +253,6 @@ public sealed class JsonProfileStoreTests : IDisposable
         Assert.Null(loaded.AutoPowerOffMinutes);
         Assert.Null(loaded.VoicePromptsEnabled);
         Assert.Null(loaded.HardwareEqEnabled);
+        Assert.False(loaded.EqBypassed);
     }
 }

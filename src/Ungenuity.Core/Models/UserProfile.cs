@@ -11,4 +11,5 @@ public sealed record UserProfile(
     int? SidetoneLevelPercent = null,
     int? AutoPowerOffMinutes = null,
     bool? VoicePromptsEnabled = null,
-    bool? HardwareEqEnabled = null);
+    bool? HardwareEqEnabled = null,
+    bool EqBypassed = false);

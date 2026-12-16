@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private static readonly HashSet<string> ProfileTrackedProperties = new(StringComparer.Ordinal)
     {
         nameof(AudioEqViewModel.ManualPreampDb),
+        nameof(AudioEqViewModel.IsEqBypassed),
         nameof(SpatialAudioViewModel.SelectedMode),
         nameof(SpatialAudioViewModel.HeSuViWavPath),
         nameof(MicrophoneViewModel.RnNoiseEnabled),
@@ -476,7 +477,6 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SelectedProfile = resetProfile;
                 EditableProfileName = resetProfile.Name;
                 IsRenamingProfile = false;
-                AudioEq.IsEqBypassed = false;
                 LoadProfileIntoViewModels(resetProfile);
                 RebuildTrayProfileItems();
                 HasUnsavedChanges = false;
@@ -664,12 +664,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                                 (baseline.HardwareEqEnabled.HasValue || DeviceDiagnostics.HasExplicitHardwareEqSelection)
                 ? DeviceDiagnostics.HardwareEqEnabled
                 : baseline.HardwareEqEnabled,
+            EqBypassed = AudioEq.IsEqBypassed,
         };
     }
 
     private void LoadProfileIntoViewModels(UserProfile profile)
     {
-        AudioEq.LoadFromProfile(profile.EqProfile);
+        AudioEq.LoadFromProfile(profile.EqProfile, profile.EqBypassed);
         SpatialAudio.LoadFromProfile(profile.SpatialMode, profile.HeSuViWavPath);
         Microphone.LoadFromProfile(profile.MicDspSettings);
         DeviceDiagnostics.LoadFromProfile(profile);
@@ -695,7 +696,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DeviceDiagnostics.PropertyChanged += OnChildSettingPropertyChanged;
 
         DeviceDiagnostics.ReconnectRequested = ReconnectHeadsetAsync;
-        DeviceDiagnostics.ActiveEqProfileProvider = () => AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active");
+        DeviceDiagnostics.ActiveEqProfileProvider = () => AudioEq.IsEqBypassed
+            ? EqProfile.CreateFlat(SelectedProfile?.Name ?? "Active")
+            : AudioEq.ToEqProfile(SelectedProfile?.Name ?? "Active");
         DeviceDiagnostics.HardwareEqStateAppliedCallback = () => AudioEq.FlushPendingEqAsync(syncHardwareEq: false);
 
         SpatialAudio.SpatialSettingsChanged = async (mode, wavPath) =>
@@ -1327,7 +1330,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return false;
         }
 
-        return baseline.SpatialMode == current.SpatialMode &&
+        return baseline.EqBypassed == current.EqBypassed &&
+               baseline.SpatialMode == current.SpatialMode &&
                string.Equals(baseline.HeSuViWavPath ?? string.Empty, current.HeSuViWavPath ?? string.Empty, StringComparison.OrdinalIgnoreCase) &&
                baseline.SidetoneEnabled == current.SidetoneEnabled &&
                baseline.SidetoneLevelPercent == current.SidetoneLevelPercent &&

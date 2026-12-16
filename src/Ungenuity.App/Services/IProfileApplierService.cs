@@ -23,7 +23,7 @@ public interface IProfileApplierService
     Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,
-        bool eqBypassed = false,
+        bool? eqBypassed = null,
         CancellationToken cancellationToken = default);
 
     Task<DspApplyResult> ApplyPlaybackDspAsync(

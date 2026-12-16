@@ -34,20 +34,21 @@ public sealed class ProfileApplierService : IProfileApplierService
     public async Task<ProfileApplyResult> ApplyProfileAsync(
         UserProfile profile,
         IHeadsetDriver? driver,
-        bool eqBypassed = false,
+        bool? eqBypassed = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(profile);
 
+        bool effectiveEqBypassed = eqBypassed ?? profile.EqBypassed;
         bool hardwareEqActive = profile.HardwareEqEnabled == true &&
             driver is not null &&
             driver.ConnectionState == HeadsetConnectionState.Connected &&
             driver.Capabilities.HasFlag(HeadsetCapabilities.HardwareEq);
 
-        bool flattenSoftwareEq = eqBypassed || hardwareEqActive;
+        bool flattenSoftwareEq = effectiveEqBypassed || hardwareEqActive;
         UserProfile effectiveDspProfile = flattenSoftwareEq
-            ? profile with { EqProfile = EqProfile.CreateFlat(profile.EqProfile.Name) }
-            : profile;
+            ? profile with { EqProfile = EqProfile.CreateFlat(profile.EqProfile.Name), EqBypassed = effectiveEqBypassed }
+            : profile with { EqBypassed = false };
 
         bool dspSucceeded = true;
         string? dspError = null;
@@ -65,7 +66,7 @@ public sealed class ProfileApplierService : IProfileApplierService
             .SetModeAsync(effectiveDspProfile.SpatialMode, cancellationToken)
             .ConfigureAwait(false);
 
-        EqProfile hardwareEqProfile = eqBypassed
+        EqProfile hardwareEqProfile = effectiveEqBypassed
             ? EqProfile.CreateFlat(profile.EqProfile.Name)
             : profile.EqProfile;
 

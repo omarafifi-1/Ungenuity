@@ -74,6 +74,48 @@ public sealed class ProfileApplierServiceTests
     }
 
     [Fact]
+    public async Task ApplyProfileAsync_WhenProfileEqBypassedIsTrueAndOverrideOmitted_FlattensSoftwareAndHardwareEq()
+    {
+        var dspWriter = new FakeDspConfigWriter();
+        var spatialService = new FakeSpatialAudioService();
+        var wirelessDriver = new FakeWirelessHardwareDriver(HeadsetCapabilities.HardwareEq);
+        var applier = new ProfileApplierService(dspWriter, spatialService);
+
+        var boostedEq = new EqProfile(
+            "Boosted",
+            PreampDb: -2.0,
+            Bands: EqProfile.DefaultBandFrequenciesHz.Select(f => new EqBand(f, 6.0)).ToArray());
+
+        var profile = new UserProfile(
+            Id: "bypassed",
+            Name: "Bypassed",
+            EqProfile: boostedEq,
+            MicDspSettings: new MicDspSettings(RnNoiseEnabled: true),
+            SpatialMode: SpatialMode.HeSuVi,
+            HeSuViWavPath: @"C:\hrtf.wav",
+            HardwareEqEnabled: true,
+            EqBypassed: true);
+
+        ProfileApplyResult result = await applier.ApplyProfileAsync(profile, wirelessDriver);
+
+        Assert.True(result.DspSucceeded);
+        Assert.True(result.HardwareSucceeded);
+
+        var written = Assert.Single(dspWriter.AppliedProfiles);
+        Assert.True(written.EqBypassed);
+        Assert.Equal(0.0, written.EqProfile.PreampDb);
+        Assert.All(written.EqProfile.Bands, b => Assert.Equal(0.0, b.GainDb));
+        Assert.Equal(SpatialMode.HeSuVi, written.SpatialMode);
+        Assert.Equal(@"C:\hrtf.wav", written.HeSuViWavPath);
+        Assert.True(written.MicDspSettings.RnNoiseEnabled);
+
+        Assert.Equal([true], wirelessDriver.HardwareEqEnabledWrites);
+        var hwEq = Assert.Single(wirelessDriver.HardwareEqProfileWrites);
+        Assert.Equal(0.0, hwEq.PreampDb);
+        Assert.All(hwEq.Bands, b => Assert.Equal(0.0, b.GainDb));
+    }
+
+    [Fact]
     public async Task ApplyHardwareStateAsync_SkipsWritesWhenDisconnectedOrCapabilityMissing()
     {
         var dspWriter = new FakeDspConfigWriter();

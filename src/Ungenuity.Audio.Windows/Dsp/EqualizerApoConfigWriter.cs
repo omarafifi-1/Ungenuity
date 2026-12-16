@@ -248,8 +248,11 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
         {
             EnsureMasterConfigIncludesLocked();
 
+            EqProfile effectiveEq = profile.EqBypassed
+                ? EqProfile.CreateFlat(profile.EqProfile.Name)
+                : profile.EqProfile;
             string playbackContent = BuildPlaybackConfigContent(
-                profile.EqProfile,
+                effectiveEq,
                 profile.SpatialMode,
                 profile.HeSuViWavPath);
             string? rnNoisePluginPath = profile.MicDspSettings.RnNoiseEnabled ? ResolveRnNoisePluginPath() : null;

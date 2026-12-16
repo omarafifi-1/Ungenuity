@@ -170,7 +170,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
         });
     }
 
-    public void LoadFromProfile(EqProfile eqProfile)
+    public void LoadFromProfile(EqProfile eqProfile, bool isEqBypassed = false)
     {
         ArgumentNullException.ThrowIfNull(eqProfile);
 
@@ -180,6 +180,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
         try
         {
             ManualPreampDb = Math.Clamp(eqProfile.PreampDb, -12.0, 12.0);
+            IsEqBypassed = isEqBypassed;
             var gainsByFrequency = eqProfile.Bands.ToDictionary(b => b.FrequencyHz, b => b.GainDb);
 
             foreach (EqBandViewModel band in Bands)

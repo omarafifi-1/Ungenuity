@@ -352,6 +352,44 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
     }
 
     [Fact]
+    public async Task ApplyProfileAsync_WhenEqBypassed_WritesFlatEqWhilePreservingConvolutionAndMic()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        Directory.CreateDirectory(writer.VstPluginsDirectory);
+        string dll = Path.Combine(writer.VstPluginsDirectory, "rnnoise_mono.dll");
+        await File.WriteAllBytesAsync(dll, [0x01]);
+
+        var boostedEq = new EqProfile(
+            "Boosted",
+            PreampDb: -2.0,
+            Bands: EqProfile.DefaultBandFrequenciesHz.Select(f => new EqBand(f, 5.5)).ToArray());
+
+        var profile = new UserProfile(
+            Id: "bypassed",
+            Name: "Bypassed",
+            EqProfile: boostedEq,
+            MicDspSettings: new MicDspSettings(
+                RnNoiseEnabled: true,
+                HighPassEnabled: true,
+                HighPassHz: 90.0),
+            SpatialMode: SpatialMode.HeSuVi,
+            HeSuViWavPath: @"C:\EqualizerAPO\config\HeSuVi\hesuvi.wav",
+            EqBypassed: true);
+
+        await writer.ApplyProfileAsync(profile);
+
+        string playback = await File.ReadAllTextAsync(writer.PlaybackConfigPath);
+        string mic = await File.ReadAllTextAsync(writer.MicConfigPath);
+
+        string expectedFlatBands = string.Join("; ", EqProfile.DefaultBandFrequenciesHz.Select(f => $"{EqualizerApoConfigWriter.FormatInvariant(f)} 0"));
+        Assert.Contains("Preamp: 0 dB\r\n", playback, StringComparison.Ordinal);
+        Assert.Contains($"GraphicEQ: {expectedFlatBands}\r\n", playback, StringComparison.Ordinal);
+        Assert.Contains(@"Convolution: ""C:\EqualizerAPO\config\HeSuVi\hesuvi.wav""", playback, StringComparison.Ordinal);
+        Assert.Contains($"VSTPlugin: Library \"{dll}\"", mic, StringComparison.Ordinal);
+        Assert.Contains("Filter: ON HP Fc 90 Hz", mic, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task SetAudioTarget_UpdatesPlaybackAndCaptureApoScopesAndRejectsBareWirelessDeviceName()
     {
         var writer = new EqualizerApoConfigWriter(_tempRoot);
