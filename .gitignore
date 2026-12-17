@@ -13,6 +13,17 @@ TestResults/
 *.log
 publish/
 
+# Build, Publish & Release Outputs
+artifacts/
+_portable-stage/
+installer/Output/
+*.nupkg
+*.pdb
+
+# Third-party Tool Binaries
+**/Tools/SoundVolumeView/
+**/SoundVolumeView*
+
 # Rider / JetBrains
 .idea/
 *.sln.DotSettings.user
