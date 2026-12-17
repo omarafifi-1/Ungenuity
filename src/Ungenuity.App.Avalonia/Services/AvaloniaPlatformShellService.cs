@@ -5,7 +5,6 @@ using Avalonia.Input.Platform;
 using Avalonia.Threading;
 using Ungenuity.Presentation.Services;
 #if WINDOWS
-using System.Reflection;
 using System.Security;
 using Microsoft.Win32;
 #endif
@@ -175,17 +174,12 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
             ? executablePathOverride.Trim().Trim('"')
             : Environment.ProcessPath;
 
-        if (string.IsNullOrWhiteSpace(resolved))
+        if (string.IsNullOrWhiteSpace(resolved) && !string.IsNullOrWhiteSpace(AppContext.BaseDirectory))
         {
-            resolved = Assembly.GetEntryAssembly()?.Location;
-            if (!string.IsNullOrWhiteSpace(resolved) &&
-                resolved.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            string exeCandidate = Path.Combine(AppContext.BaseDirectory, "Ungenuity.exe");
+            if (File.Exists(exeCandidate))
             {
-                string exeCandidate = Path.ChangeExtension(resolved, ".exe");
-                if (File.Exists(exeCandidate))
-                {
-                    resolved = exeCandidate;
-                }
+                resolved = exeCandidate;
             }
         }
 

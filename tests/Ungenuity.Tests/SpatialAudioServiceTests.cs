@@ -10,6 +10,7 @@ public sealed class SpatialAudioServiceTests
     public void ResolveExecutablePath_FollowsDocumentedPrecedenceOrder()
     {
         string configured = @"C:\custom\SoundVolumeView.exe";
+        string installerTools = Path.Combine(@"C:\app", "Tools", "SoundVolumeView", "SoundVolumeView.exe");
         string appTools = Path.Combine(@"C:\app", "Tools", "SoundVolumeView.exe");
         string appRoot = Path.Combine(@"C:\app", "SoundVolumeView.exe");
         string localTools = Path.Combine(@"C:\local", "Ungenuity", "tools", "SoundVolumeView.exe");
@@ -18,6 +19,7 @@ public sealed class SpatialAudioServiceTests
         var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             configured,
+            installerTools,
             appTools,
             appRoot,
             localTools,
@@ -28,6 +30,9 @@ public sealed class SpatialAudioServiceTests
         Assert.Equal(configured, service1.ResolveExecutablePath());
 
         existing.Remove(configured);
+        Assert.Equal(installerTools, CreateService(existing, configured).ResolveExecutablePath());
+
+        existing.Remove(installerTools);
         Assert.Equal(appTools, CreateService(existing, configured).ResolveExecutablePath());
 
         existing.Remove(appTools);
@@ -41,6 +46,47 @@ public sealed class SpatialAudioServiceTests
 
         existing.Remove(pathExe);
         Assert.Null(CreateService(existing, configured).ResolveExecutablePath());
+    }
+
+    [Fact]
+    public void ResolveExecutablePath_DefaultAppBaseDirectory_ChecksInstallerToolsSoundVolumeViewBeforeFallbacks()
+    {
+        string configured = @"C:\custom\SoundVolumeView.exe";
+        string installerTools = Path.Combine(AppContext.BaseDirectory, "Tools", "SoundVolumeView", "SoundVolumeView.exe");
+        string appTools = Path.Combine(AppContext.BaseDirectory, "Tools", "SoundVolumeView.exe");
+        string appRoot = Path.Combine(AppContext.BaseDirectory, "SoundVolumeView.exe");
+
+        var existing = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            configured,
+            installerTools,
+            appTools,
+            appRoot,
+        };
+
+        var withCustom = new SpatialAudioService(
+            processRunner: new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty)),
+            configuredExecutablePath: configured,
+            appBaseDirectory: null,
+            localAppDataDirectory: @"C:\missing-local",
+            pathEnvironmentVariable: string.Empty,
+            fileExists: existing.Contains);
+        Assert.Equal(configured, withCustom.ResolveExecutablePath());
+
+        var zeroConfig = new SpatialAudioService(
+            processRunner: new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty)),
+            configuredExecutablePath: null,
+            appBaseDirectory: null,
+            localAppDataDirectory: @"C:\missing-local",
+            pathEnvironmentVariable: string.Empty,
+            fileExists: existing.Contains);
+        Assert.Equal(installerTools, zeroConfig.ResolveExecutablePath());
+
+        existing.Remove(installerTools);
+        Assert.Equal(appTools, zeroConfig.ResolveExecutablePath());
+
+        existing.Remove(appTools);
+        Assert.Equal(appRoot, zeroConfig.ResolveExecutablePath());
     }
 
     [Theory]

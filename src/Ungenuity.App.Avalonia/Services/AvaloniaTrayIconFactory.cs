@@ -14,8 +14,8 @@ namespace Ungenuity.App.Avalonia.Services;
 /// </summary>
 public static class AvaloniaTrayIconFactory
 {
-    private static readonly Uri WindowsIcoUri = new("avares://Ungenuity.App.Avalonia/Assets/Icons/ungenuity.ico");
-    private static readonly Uri Png256Uri = new("avares://Ungenuity.App.Avalonia/Assets/Icons/ungenuity-256.png");
+    private static readonly Uri WindowsIcoUri = new("avares://Ungenuity/Assets/Icons/ungenuity.ico");
+    private static readonly Uri Png256Uri = new("avares://Ungenuity/Assets/Icons/ungenuity-256.png");
 
     public static WindowIcon? CreateTrayIcon(Application app)
     {

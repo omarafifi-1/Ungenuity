@@ -98,7 +98,7 @@
 
   <!-- Typography -->
   <FontFamily x:Key="FontUi">avares://Avalonia.Fonts.Inter/Assets#Inter, Inter, Segoe UI, sans-serif</FontFamily>
-  <FontFamily x:Key="FontMono">avares://Ungenuity.App.Avalonia/Assets/Fonts#JetBrains Mono, JetBrains Mono, Consolas, monospace</FontFamily>
+  <FontFamily x:Key="FontMono">avares://Ungenuity/Assets/Fonts#JetBrains Mono, JetBrains Mono, Consolas, monospace</FontFamily>
 
   <sys:Double x:Key="FontSizeMicro">11</sys:Double>
   <sys:Double x:Key="FontSizeCaption">12</sys:Double>

@@ -1,6 +1,7 @@
 using System.Buffers.Binary;
 using Microsoft.Win32;
 using Ungenuity.App.Avalonia.Services;
+using Ungenuity.App.Services;
 using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.Tests;
@@ -119,7 +120,7 @@ public sealed class SingleInstanceCoordinatorTests : IDisposable
             legacyKey.SetValue(AvaloniaPlatformShellService.LegacyValueName, "\"C:\\Old\\CloudControl.exe\"", RegistryValueKind.String);
         }
 
-        const string expectedPath = @"C:\Program Files\Ungenuity\Ungenuity.App.Avalonia.exe";
+        const string expectedPath = @"C:\Program Files\Ungenuity\Ungenuity.exe";
         var shell = new AvaloniaPlatformShellService(
             topLevelProvider: static () => null,
             enableWindowsStartup: true,
@@ -145,6 +146,38 @@ public sealed class SingleInstanceCoordinatorTests : IDisposable
         var defaultShell = new AvaloniaPlatformShellService(topLevelProvider: static () => null);
         Assert.False(string.IsNullOrWhiteSpace(defaultShell.ExecutablePath));
         Assert.Equal(Environment.ProcessPath, defaultShell.ExecutablePath);
+    }
+
+    [Fact]
+    public void AvaloniaPlatformShellService_UsesSameRunRegistryValueNameAsLegacyWpfStartupService_AndReplacesV111Entry()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        Assert.Equal(WindowsStartupService.RunRegistrySubKey, AvaloniaPlatformShellService.DefaultRunRegistrySubKey);
+        Assert.Equal(WindowsStartupService.ValueName, AvaloniaPlatformShellService.ValueName);
+        Assert.Equal("Ungenuity", AvaloniaPlatformShellService.ValueName);
+        Assert.Equal(WindowsStartupService.LegacyValueName, AvaloniaPlatformShellService.LegacyValueName);
+
+        var legacyWpfStartup = new WindowsStartupService(@"C:\Program Files\Ungenuity\Ungenuity.App.exe", _testStartupSubKey);
+        legacyWpfStartup.SetEnabled(true);
+
+        const string newExePath = @"C:\Program Files\Ungenuity\Ungenuity.exe";
+        var avaloniaShell = new AvaloniaPlatformShellService(
+            topLevelProvider: static () => null,
+            enableWindowsStartup: true,
+            executablePathOverride: newExePath,
+            runRegistrySubKeyOverride: _testStartupSubKey);
+
+        Assert.True(avaloniaShell.IsLaunchOnStartupEnabled());
+        avaloniaShell.SetLaunchOnStartupEnabled(true);
+
+        using RegistryKey? key = Registry.CurrentUser.OpenSubKey(_testStartupSubKey, writable: false);
+        Assert.NotNull(key);
+        Assert.Equal([AvaloniaPlatformShellService.ValueName], key.GetValueNames());
+        Assert.Equal($"\"{newExePath}\"", key.GetValue(AvaloniaPlatformShellService.ValueName));
     }
 
     [Fact]

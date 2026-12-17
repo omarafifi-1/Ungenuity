@@ -8,7 +8,7 @@
         x:Class="Ungenuity.App.Avalonia.MainWindow"
         x:DataType="pvm:MainViewModel"
         Title="{Binding TrayToolTip}"
-        Icon="avares://Ungenuity.App.Avalonia/Assets/Icons/ungenuity-256.png"
+        Icon="avares://Ungenuity/Assets/Icons/ungenuity-256.png"
         Width="1280"
         Height="800"
         MinWidth="1024"

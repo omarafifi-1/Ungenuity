@@ -2,12 +2,12 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
   <ResourceDictionary.MergedDictionaries>
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/CardContainer.axaml" />
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/NavRailItem.axaml" />
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/SegmentedModePill.axaml" />
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/CobaltToggleSwitch.axaml" />
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/PrecisionSlider.axaml" />
-    <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/ButtonsAndPills.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/CardContainer.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/NavRailItem.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/SegmentedModePill.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/CobaltToggleSwitch.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/PrecisionSlider.axaml" />
+    <ResourceInclude Source="avares://Ungenuity/Theme/Controls/ButtonsAndPills.axaml" />
   </ResourceDictionary.MergedDictionaries>
 
 </ResourceDictionary>
