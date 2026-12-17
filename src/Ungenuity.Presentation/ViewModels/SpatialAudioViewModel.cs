@@ -40,6 +40,97 @@ public sealed partial class SpatialAudioViewModel : ObservableObject
     public bool IsWindowsSonicSelected => SelectedMode == SpatialMode.WindowsSonic;
     public bool IsHeSuViSelected => SelectedMode == SpatialMode.HeSuVi;
 
+    public string ActiveModeTitle => SelectedMode switch
+    {
+        SpatialMode.Off => "Stereo / Off",
+        SpatialMode.DtsHeadphoneX => "DTS:X",
+        SpatialMode.WindowsSonic => "Windows Sonic",
+        SpatialMode.HeSuVi => "HeSuVi",
+        _ => SelectedMode.ToString(),
+    };
+
+    public string ActiveEngineLabel => SelectedMode switch
+    {
+        SpatialMode.Off => "Direct Stereo",
+        SpatialMode.DtsHeadphoneX => "Windows Spatial",
+        SpatialMode.WindowsSonic => "Windows Spatial",
+        SpatialMode.HeSuVi => "Equalizer APO",
+        _ => "System",
+    };
+
+    public string ActiveModeSummary => SelectedMode switch
+    {
+        SpatialMode.Off => "Direct stereo playback with zero spatial virtualization.",
+        SpatialMode.DtsHeadphoneX => "Hardware-licensed DTS Headphone:X 3D surround positioning.",
+        SpatialMode.WindowsSonic => "Built-in Windows Sonic spatial audio virtualization.",
+        SpatialMode.HeSuVi => "Custom Equalizer APO 7.1 HRTF impulse convolution.",
+        _ => string.Empty,
+    };
+
+    public string ActiveModeExplanation => SelectedMode switch
+    {
+        SpatialMode.Off => "Plays native stereo audio straight to your headset without virtualization or HRTF processing. Best for music listening and neutral monitoring.",
+        SpatialMode.DtsHeadphoneX => "Activates the hardware-licensed DTS Headphone:X spatial engine via Windows Spatial Sound for accurate 3D directional audio in games.",
+        SpatialMode.WindowsSonic => "Enables Microsoft's built-in Windows Sonic spatializer for virtual 7.1 surround positioning without requiring an external license.",
+        SpatialMode.HeSuVi => "Routes playback through a custom binaural .wav impulse response in Equalizer APO while keeping Windows Spatial Sound set to Off.",
+        _ => string.Empty,
+    };
+
+    public bool HasHeSuViWavPath => !string.IsNullOrWhiteSpace(HeSuViWavPath);
+
+    public string HeSuViWavFileName => HasHeSuViWavPath
+        ? Path.GetFileName(HeSuViWavPath!.Trim())
+        : "No .wav file selected";
+
+    public string HeSuViWavPathDisplay => HasHeSuViWavPath
+        ? HeSuViWavPath!.Trim()
+        : "No impulse file selected — browse for a 7.1 HeSuVi .wav preset.";
+
+    public bool ShowDashboardHeSuViFileRow => IsHeSuViSelected;
+
+    public int SelectedModeIndex
+    {
+        get => SelectedMode switch
+        {
+            SpatialMode.Off => 0,
+            SpatialMode.DtsHeadphoneX => 1,
+            SpatialMode.WindowsSonic => 2,
+            SpatialMode.HeSuVi => 3,
+            _ => 0,
+        };
+        set
+        {
+            SpatialMode next = value switch
+            {
+                0 => SpatialMode.Off,
+                1 => SpatialMode.DtsHeadphoneX,
+                2 => SpatialMode.WindowsSonic,
+                3 => SpatialMode.HeSuVi,
+                _ => SpatialMode.Off,
+            };
+
+            if (SelectedMode != next)
+            {
+                SelectedMode = next;
+                if (!_suppressChangeNotification && SpatialSettingsChanged is not null)
+                {
+                    _ = SpatialSettingsChanged(SelectedMode, NormalizedWavPath());
+                }
+            }
+        }
+    }
+
+    public string ActiveModeDescription => SelectedMode switch
+    {
+        SpatialMode.Off => "Direct stereo playback with no spatial virtualization.",
+        SpatialMode.DtsHeadphoneX => "Hardware-licensed DTS Headphone:X 3D surround positioning.",
+        SpatialMode.WindowsSonic => "Built-in Windows Sonic spatial audio virtualization.",
+        SpatialMode.HeSuVi => string.IsNullOrWhiteSpace(HeSuViWavPath)
+            ? "Custom Equalizer APO HRTF convolution (configure .wav in Spatial Audio)."
+            : $"HeSuVi HRTF convolution active ({Path.GetFileName(HeSuViWavPath)}).",
+        _ => string.Empty,
+    };
+
     public void LoadFromProfile(SpatialMode mode, string? heSuViWavPath)
     {
         _suppressChangeNotification = true;
@@ -158,6 +249,10 @@ public sealed partial class SpatialAudioViewModel : ObservableObject
 
     partial void OnHeSuViWavPathChanged(string? value)
     {
+        OnPropertyChanged(nameof(ActiveModeDescription));
+        OnPropertyChanged(nameof(HasHeSuViWavPath));
+        OnPropertyChanged(nameof(HeSuViWavFileName));
+        OnPropertyChanged(nameof(HeSuViWavPathDisplay));
         if (!_suppressChangeNotification && SelectedMode == SpatialMode.HeSuVi && SpatialSettingsChanged is not null)
         {
             _ = SpatialSettingsChanged(SelectedMode, NormalizedWavPath());
@@ -173,6 +268,16 @@ public sealed partial class SpatialAudioViewModel : ObservableObject
         OnPropertyChanged(nameof(IsDtsSelected));
         OnPropertyChanged(nameof(IsWindowsSonicSelected));
         OnPropertyChanged(nameof(IsHeSuViSelected));
+        OnPropertyChanged(nameof(SelectedModeIndex));
+        OnPropertyChanged(nameof(ActiveModeTitle));
+        OnPropertyChanged(nameof(ActiveEngineLabel));
+        OnPropertyChanged(nameof(ActiveModeSummary));
+        OnPropertyChanged(nameof(ActiveModeExplanation));
+        OnPropertyChanged(nameof(ActiveModeDescription));
+        OnPropertyChanged(nameof(HasHeSuViWavPath));
+        OnPropertyChanged(nameof(HeSuViWavFileName));
+        OnPropertyChanged(nameof(HeSuViWavPathDisplay));
+        OnPropertyChanged(nameof(ShowDashboardHeSuViFileRow));
     }
 
     private static string FormatModeName(SpatialMode mode) => mode switch

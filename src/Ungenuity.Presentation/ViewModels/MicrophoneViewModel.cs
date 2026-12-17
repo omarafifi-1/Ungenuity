@@ -23,6 +23,8 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     private string? _captureEndpointId;
     private bool _suppressEndpointWrites;
     private bool _suppressDspWrites;
+    private bool _isMeterRequested;
+    private bool _isCaptureMeterStarted;
     private int _peakPollInFlight;
     private bool _disposed;
 
@@ -89,6 +91,45 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial double GainDb { get; set; }
 
+    public bool IsEffectivelyMuted => IsMicMuted || IsHardwareMicMuted;
+
+    public string MicArcCenterText => IsEffectivelyMuted
+        ? "MUTED"
+        : string.Create(CultureInfo.InvariantCulture, $"{Math.Round(MicVolumePercent):0}%");
+
+    public string MicArcCaption => IsHardwareMicMuted
+        ? "HW MUTE"
+        : IsMicMuted
+            ? "MUTED"
+            : "INPUT";
+
+    public string MicMuteButtonLabel => IsEffectivelyMuted ? "Unmute Mic" : "Mute Mic";
+
+    public string MicVolumeDisplay =>
+        string.Create(CultureInfo.InvariantCulture, $"{Math.Round(MicVolumePercent):0}%");
+
+    public string RnNoiseStatusLabel => RnNoiseEnabled ? "Active" : "Off";
+
+    public string MicMuteStatusLabel => IsHardwareMicMuted
+        ? "Hardware Muted"
+        : IsMicMuted
+            ? "Muted"
+            : "Live";
+
+    public string MicMuteSourceNote => IsHardwareMicMuted
+        ? "Muted on headset boom/button — unmute on the headset to transmit."
+        : IsMicMuted
+            ? "Muted in Windows capture endpoint."
+            : "Microphone input is live and unmuted.";
+
+    public string HighPassStatusLabel => HighPassEnabled ? HighPassHzDisplay : "Off";
+
+    public string MicPeakDisplay => IsEffectivelyMuted
+        ? "MUTED"
+        : string.Create(CultureInfo.InvariantCulture, $"{Math.Round(MicPeakLevel):0}%");
+
+    public double EffectiveMicPeakLevel => IsEffectivelyMuted ? 0.0 : MicPeakLevel;
+
     public string HighPassHzDisplay =>
         string.Create(CultureInfo.InvariantCulture, $"{HighPassHz:0} Hz");
 
@@ -119,6 +160,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
                     HasCaptureEndpoint = false;
                     CaptureEndpointName = "Headset microphone endpoint not detected";
                     MicPeakLevel = 0.0;
+                    SyncMeterRunningState();
                 }
                 finally
                 {
@@ -145,6 +187,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
                 CaptureEndpointName = endpoint.FriendlyName;
                 MicVolumePercent = Math.Round(Math.Clamp(volumeScalar, 0.0f, 1.0f) * 100.0, 1);
                 IsMicMuted = muted;
+                SyncMeterRunningState();
             }
             finally
             {
@@ -184,19 +227,38 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
         });
     }
 
-    public void SetMeterActive(bool isWindowVisible)
+    public void SetMeterActive(bool isActive)
     {
         if (_disposed)
         {
             return;
         }
 
-        if (isWindowVisible)
+        _isMeterRequested = isActive;
+        SyncMeterRunningState();
+    }
+
+    private void SyncMeterRunningState()
+    {
+        bool shouldRun = !_disposed && _isMeterRequested && HasCaptureEndpoint && !IsEffectivelyMuted;
+        if (shouldRun)
         {
+            if (!_isCaptureMeterStarted)
+            {
+                _audioEndpointService.StartMicMetering();
+                _isCaptureMeterStarted = true;
+            }
+
             _peakMeterTimer.Start();
         }
         else
         {
+            if (_isCaptureMeterStarted)
+            {
+                _audioEndpointService.StopMicMetering();
+                _isCaptureMeterStarted = false;
+            }
+
             _peakMeterTimer.Stop();
             MicPeakLevel = 0.0;
         }
@@ -266,6 +328,9 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
             return;
         }
 
+        OnPropertyChanged(nameof(MicArcCenterText));
+        OnPropertyChanged(nameof(MicVolumeDisplay));
+
         if (_suppressEndpointWrites || string.IsNullOrWhiteSpace(_captureEndpointId))
         {
             return;
@@ -276,8 +341,15 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
         _ = SetMasterVolumeSafeAsync(endpointId, scalar);
     }
 
+    partial void OnMicPeakLevelChanged(double value)
+    {
+        OnPropertyChanged(nameof(MicPeakDisplay));
+        OnPropertyChanged(nameof(EffectiveMicPeakLevel));
+    }
+
     partial void OnIsMicMutedChanged(bool value)
     {
+        NotifyMutePresentation();
         if (_suppressEndpointWrites || string.IsNullOrWhiteSpace(_captureEndpointId))
         {
             return;
@@ -287,8 +359,25 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
         _ = SetMuteSafeAsync(endpointId, value);
     }
 
+    partial void OnIsHardwareMicMutedChanged(bool value) =>
+        NotifyMutePresentation();
+
+    private void NotifyMutePresentation()
+    {
+        OnPropertyChanged(nameof(IsEffectivelyMuted));
+        OnPropertyChanged(nameof(MicArcCenterText));
+        OnPropertyChanged(nameof(MicArcCaption));
+        OnPropertyChanged(nameof(MicMuteButtonLabel));
+        OnPropertyChanged(nameof(MicMuteStatusLabel));
+        OnPropertyChanged(nameof(MicMuteSourceNote));
+        OnPropertyChanged(nameof(MicPeakDisplay));
+        OnPropertyChanged(nameof(EffectiveMicPeakLevel));
+        SyncMeterRunningState();
+    }
+
     partial void OnRnNoiseEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(RnNoiseStatusLabel));
         if (!_suppressDspWrites)
         {
             CancelPendingDebounce();
@@ -306,6 +395,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
     partial void OnHighPassEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(HighPassStatusLabel));
         if (!_suppressDspWrites)
         {
             CancelPendingDebounce();
@@ -323,6 +413,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
         }
 
         OnPropertyChanged(nameof(HighPassHzDisplay));
+        OnPropertyChanged(nameof(HighPassStatusLabel));
         if (!_suppressDspWrites)
         {
             ScheduleDebouncedMicApply();
@@ -550,6 +641,12 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
         _disposed = true;
         CancelPendingDebounce();
+        if (_isCaptureMeterStarted)
+        {
+            _audioEndpointService.StopMicMetering();
+            _isCaptureMeterStarted = false;
+        }
+
         _peakMeterTimer.Stop();
         _peakMeterTimer.Tick -= OnPeakMeterTimerTick;
     }

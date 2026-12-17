@@ -3,6 +3,7 @@
                     xmlns:controls="using:Ungenuity.App.Avalonia.Controls">
 
   <ControlTheme x:Key="{x:Type controls:PrecisionSlider}" TargetType="controls:PrecisionSlider">
+    <Setter Property="MinHeight" Value="28" />
     <Setter Property="Height" Value="30" />
     <Setter Property="Minimum" Value="0" />
     <Setter Property="Maximum" Value="100" />
@@ -10,44 +11,31 @@
     <Setter Property="Background" Value="Transparent" />
     <Setter Property="Template">
       <ControlTemplate>
-        <Grid Background="Transparent">
-          <controls:PrecisionSliderVisual Name="PART_Visual"
-                                          Value="{TemplateBinding Value}"
-                                          Minimum="{TemplateBinding Minimum}"
-                                          Maximum="{TemplateBinding Maximum}"
-                                          IsBipolar="{TemplateBinding IsBipolar}"
-                                          ZeroValue="{TemplateBinding ZeroValue}"
-                                          ShowDetentTicks="{TemplateBinding ShowDetentTicks}"
-                                          DetentStepCount="{TemplateBinding DetentStepCount}"
-                                          IsEnabled="{TemplateBinding IsEnabled}" />
-
-          <Track Name="PART_Track"
-                 Orientation="Horizontal"
-                 IsDirectionReversed="{TemplateBinding IsDirectionReversed}"
-                 Minimum="{TemplateBinding Minimum}"
-                 Maximum="{TemplateBinding Maximum}"
-                 Value="{TemplateBinding Value, Mode=TwoWay}"
-                 Margin="2,0">
-            <Track.DecreaseButton>
-              <RepeatButton Name="PART_DecreaseButton" Background="Transparent" BorderThickness="0" Opacity="0" />
-            </Track.DecreaseButton>
-            <Track.IncreaseButton>
-              <RepeatButton Name="PART_IncreaseButton" Background="Transparent" BorderThickness="0" Opacity="0" />
-            </Track.IncreaseButton>
-            <Track.Thumb>
-              <Thumb Name="PART_Thumb" Width="20" Height="20" Opacity="0" />
-            </Track.Thumb>
-          </Track>
-        </Grid>
+        <Border Background="{TemplateBinding Background}" />
       </ControlTemplate>
     </Setter>
 
-    <Style Selector="^:pointerover /template/ controls|PrecisionSliderVisual#PART_Visual, ^:preview-hover /template/ controls|PrecisionSliderVisual#PART_Visual">
-      <Setter Property="IsHoveredOrActive" Value="True" />
-    </Style>
-
     <Style Selector="^:disabled">
       <Setter Property="Opacity" Value="0.52" />
+    </Style>
+  </ControlTheme>
+
+  <ControlTheme x:Key="{x:Type controls:VerticalEqSlider}" TargetType="controls:VerticalEqSlider">
+    <Setter Property="MinWidth" Value="34" />
+    <Setter Property="Width" Value="36" />
+    <Setter Property="Minimum" Value="-12" />
+    <Setter Property="Maximum" Value="12" />
+    <Setter Property="Orientation" Value="Vertical" />
+    <Setter Property="Cursor" Value="Hand" />
+    <Setter Property="Background" Value="Transparent" />
+    <Setter Property="Template">
+      <ControlTemplate>
+        <Border Background="{TemplateBinding Background}" />
+      </ControlTemplate>
+    </Setter>
+
+    <Style Selector="^:disabled">
+      <Setter Property="Opacity" Value="0.50" />
     </Style>
   </ControlTheme>
 

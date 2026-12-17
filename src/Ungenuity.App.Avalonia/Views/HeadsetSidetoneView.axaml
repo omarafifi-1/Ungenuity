@@ -1,0 +1,362 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
+             x:Class="Ungenuity.App.Avalonia.Views.HeadsetSidetoneView"
+             x:DataType="pvm:MainViewModel">
+
+  <Grid RowDefinitions="Auto,*"
+        RowSpacing="{DynamicResource PageGridGap}">
+
+    <!-- Conditional Disconnected / Standby Notice -->
+    <StackPanel Grid.Row="0" Spacing="8">
+      <Border Background="{DynamicResource StatusWarningTint}"
+              BorderBrush="{DynamicResource StatusWarningBorder}"
+              BorderThickness="1"
+              CornerRadius="{DynamicResource RadiusControl}"
+              Padding="16,12"
+              IsVisible="{Binding DeviceDiagnostics.ShowDisconnectedNotice}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Grid.Column="0"
+                     Classes="body-text"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     Text="No headset USB HID interface detected. Connect your HyperX headset and click Reconnect to adjust hardware controls." />
+          <Button Grid.Column="1"
+                  Classes="secondary compact"
+                  Content="Reconnect"
+                  Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+        </Grid>
+      </Border>
+
+      <Border Background="{DynamicResource BgCard}"
+              BorderBrush="{DynamicResource BorderSubtle}"
+              BorderThickness="1"
+              CornerRadius="{DynamicResource RadiusControl}"
+              Padding="16,12"
+              IsVisible="{Binding DeviceDiagnostics.ShowStandbyNotice}">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <TextBlock Grid.Column="0"
+                     Classes="secondary-text"
+                     VerticalAlignment="Center"
+                     TextWrapping="Wrap"
+                     Text="Wireless receiver connected, headset in standby. Power on the headset to adjust hardware sidetone and power controls." />
+          <Button Grid.Column="1"
+                  Classes="secondary compact"
+                  Content="Refresh"
+                  Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+        </Grid>
+      </Border>
+    </StackPanel>
+
+    <!-- Two-Column Production Layout (16px gap) -->
+    <Grid Grid.Row="1"
+          ColumnDefinitions="*,*"
+          ColumnSpacing="{DynamicResource PageGridGap}">
+
+      <!-- Left Card: Sidetone Monitoring -->
+      <controls:CardContainer Grid.Column="0"
+                              Header="SIDETONE MONITORING"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsActive="{Binding DeviceDiagnostics.IsSidetoneInteractive}">
+        <controls:CardContainer.HeaderRight>
+          <StackPanel Orientation="Horizontal"
+                      Spacing="10"
+                      VerticalAlignment="Center"
+                      IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneToggle}">
+            <TextBlock Classes="secondary-text"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidetoneToggleStatusLabel}" />
+            <ToggleSwitch IsEnabled="{Binding DeviceDiagnostics.IsConnected}"
+                          IsChecked="{Binding DeviceDiagnostics.SidetoneEnabled, Mode=TwoWay}" />
+          </StackPanel>
+        </controls:CardContainer.HeaderRight>
+
+        <Grid RowDefinitions="*,Auto,Auto" RowSpacing="18">
+
+          <!-- Hero Arc Gauge & Tabular Readout -->
+          <StackPanel Grid.Row="0"
+                      Spacing="10"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center">
+            <controls:ArcGaugeControl Width="168"
+                                      Height="168"
+                                      Minimum="0"
+                                      Maximum="100"
+                                      Value="{Binding DeviceDiagnostics.SidetoneArcValue}"
+                                      CenterTextOverride="{Binding DeviceDiagnostics.SidetoneArcCenterText}"
+                                      Caption="{Binding DeviceDiagnostics.SidetoneArcCaption}"
+                                      IsEnabled="{Binding DeviceDiagnostics.IsSidetoneInteractive}"
+                                      IsHitTestVisible="False" />
+            <TextBlock Classes="metric-lg"
+                       HorizontalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidetoneHeroReadout}" />
+            <TextBlock Classes="secondary-text"
+                       HorizontalAlignment="Center"
+                       Text="Direct USB HID microphone monitoring" />
+          </StackPanel>
+
+          <!-- Capability-Configured PrecisionSlider Well -->
+          <Border Grid.Row="1"
+                  Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="16,14"
+                  IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneLevel}"
+                  IsEnabled="{Binding DeviceDiagnostics.IsSidetoneInteractive}">
+            <StackPanel Spacing="8">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="card-header"
+                           VerticalAlignment="Center"
+                           Text="MONITORING GAIN" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-accent"
+                           VerticalAlignment="Center"
+                           Text="{Binding DeviceDiagnostics.SidetoneHeroReadout}" />
+              </Grid>
+
+              <controls:PrecisionSlider Minimum="{Binding DeviceDiagnostics.SidetoneSliderMinimum}"
+                                        Maximum="{Binding DeviceDiagnostics.SidetoneSliderMaximum}"
+                                        TickFrequency="{Binding DeviceDiagnostics.SidetoneSliderTickFrequency}"
+                                        IsSnapToTickEnabled="{Binding DeviceDiagnostics.SidetoneSliderSnapToTick}"
+                                        IsBipolar="{Binding DeviceDiagnostics.SidetoneSliderIsBipolar}"
+                                        ZeroValue="{Binding DeviceDiagnostics.SidetoneSliderZeroValue}"
+                                        ShowDetentTicks="True"
+                                        DetentStepCount="{Binding DeviceDiagnostics.SidetoneSliderDetentStepCount}"
+                                        Value="{Binding DeviceDiagnostics.SidetoneSliderValue, Mode=TwoWay}" />
+
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="metric-sm"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMinLabel}" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-sm"
+                           HorizontalAlignment="Center"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMidLabel}" />
+                <TextBlock Grid.Column="2"
+                           Classes="metric-sm"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMaxLabel}" />
+              </Grid>
+            </StackPanel>
+          </Border>
+
+          <!-- Hardware Gain Description -->
+          <TextBlock Grid.Row="2"
+                     Classes="secondary-text"
+                     TextWrapping="Wrap"
+                     Text="{Binding DeviceDiagnostics.SidetoneLevelDescription}" />
+
+        </Grid>
+      </controls:CardContainer>
+
+      <!-- Right Card Variant A: Wireless Power & Device Controls -->
+      <controls:CardContainer Grid.Column="1"
+                              Header="POWER &amp; DEVICE CONTROLS"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsVisible="{Binding DeviceDiagnostics.HasWirelessPowerFeatures}">
+        <controls:CardContainer.HeaderRight>
+          <Button Classes="secondary compact"
+                  Content="Reconnect"
+                  Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+        </controls:CardContainer.HeaderRight>
+
+        <StackPanel Spacing="20">
+
+          <!-- Explicit Battery Status Panel -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="16,14"
+                  IsVisible="{Binding DeviceDiagnostics.SupportsBatteryStatus}">
+            <StackPanel Spacing="12">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="card-header" Text="BATTERY STATUS" />
+                  <TextBlock Classes="secondary-text"
+                             TextWrapping="Wrap"
+                             Text="Wireless receiver telemetry" />
+                </StackPanel>
+
+                <controls:StatusPill Grid.Column="1"
+                                     IconData="{Binding DeviceDiagnostics.IsCharging, Converter={StaticResource BatteryIconConverter}}"
+                                     Content="{Binding DeviceDiagnostics.ExplicitBatteryCardLabel}">
+                  <controls:StatusPill.Tone>
+                    <MultiBinding Converter="{StaticResource BatteryStateToToneConverter}">
+                      <Binding Path="DeviceDiagnostics.IsBatteryLow" />
+                      <Binding Path="DeviceDiagnostics.IsStandby" />
+                      <Binding Path="DeviceDiagnostics.IsCharging" />
+                    </MultiBinding>
+                  </controls:StatusPill.Tone>
+                </controls:StatusPill>
+              </Grid>
+
+              <ProgressBar Classes="battery-bar"
+                           Classes.low="{Binding DeviceDiagnostics.IsBatteryLow}"
+                           Classes.charging="{Binding DeviceDiagnostics.IsCharging}"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding DeviceDiagnostics.BatteryProgressPercent}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Auto Power-Off Selector -->
+          <StackPanel Spacing="10"
+                      IsVisible="{Binding DeviceDiagnostics.SupportsAutoPowerOff}"
+                      IsEnabled="{Binding DeviceDiagnostics.IsConnected}">
+            <Grid ColumnDefinitions="*,Auto">
+              <StackPanel Grid.Column="0" Spacing="2">
+                <TextBlock Classes="label-text" Text="Auto Power-Off" />
+                <TextBlock Classes="secondary-text" Text="Power down wireless headset after inactivity" />
+              </StackPanel>
+              <TextBlock Grid.Column="1"
+                         Classes="metric-accent"
+                         VerticalAlignment="Center"
+                         Text="{Binding DeviceDiagnostics.AutoPowerOffDisplay}" />
+            </Grid>
+
+            <controls:SegmentedModePill SelectedIndex="{Binding DeviceDiagnostics.AutoPowerOffPresetIndex, Mode=TwoWay}">
+              <controls:SegmentedModeItem Content="Never" />
+              <controls:SegmentedModeItem Content="10 min" />
+              <controls:SegmentedModeItem Content="20 min" />
+              <controls:SegmentedModeItem Content="30 min" />
+            </controls:SegmentedModePill>
+          </StackPanel>
+
+          <!-- Voice Prompts Toggle -->
+          <Border BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="0,1,0,0"
+                  Padding="0,18,0,0"
+                  IsVisible="{Binding DeviceDiagnostics.SupportsVoicePrompts}"
+                  IsEnabled="{Binding DeviceDiagnostics.IsConnected}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="label-text" Text="Voice Prompts" />
+                <TextBlock Classes="secondary-text"
+                           TextWrapping="Wrap"
+                           Text="Spoken headset power, battery, and mute cues" />
+              </StackPanel>
+              <ToggleSwitch Grid.Column="1"
+                            VerticalAlignment="Center"
+                            IsChecked="{Binding DeviceDiagnostics.VoicePromptsEnabled, Mode=TwoWay}" />
+            </Grid>
+          </Border>
+
+        </StackPanel>
+      </controls:CardContainer>
+
+      <!-- Right Card Variant B: USB Wired Hardware Info -->
+      <controls:CardContainer Grid.Column="1"
+                              Header="USB WIRED HARDWARE INFO"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsVisible="{Binding DeviceDiagnostics.ShowWiredHardwareInfoCard}">
+        <controls:CardContainer.HeaderRight>
+          <Button Classes="secondary compact"
+                  Content="Reconnect"
+                  Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+        </controls:CardContainer.HeaderRight>
+
+        <StackPanel Spacing="18">
+
+          <!-- Connection Overview Well -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="16,14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <Border Grid.Column="0"
+                      Width="38"
+                      Height="38"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      Background="{DynamicResource BgCardElevated}"
+                      BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="1">
+                <Path Width="18"
+                      Height="18"
+                      Stretch="Uniform"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Stroke="{DynamicResource AccentPrimary}"
+                      StrokeThickness="1.7"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Data="{DynamicResource IconUsb}" />
+              </Border>
+
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="label-text"
+                           Text="{Binding DeviceDiagnostics.SidebarDeviceDisplayName}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="secondary-text"
+                           Text="USB HID · Direct Wired Interface" />
+              </StackPanel>
+
+              <controls:StatusPill Grid.Column="2"
+                                   Tone="Success"
+                                   Content="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <!-- Hardware Telemetry Rows -->
+          <StackPanel Spacing="0">
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Power Source" />
+                <TextBlock Grid.Column="1" Classes="label-text" VerticalAlignment="Center" Text="USB Bus-Powered (No Battery)" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Hardware Mic Mute" />
+                <controls:StatusPill Grid.Column="1"
+                                     Classes="compact"
+                                     Tone="{Binding Microphone.IsEffectivelyMuted, Converter={StaticResource BoolToMicMuteToneConverter}}"
+                                     Content="{Binding Microphone.IsEffectivelyMuted, Converter={StaticResource BoolToMicMuteLabelConverter}}" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Protocol Link" />
+                <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="USB HID" />
+              </Grid>
+            </Border>
+          </StackPanel>
+
+          <!-- Supported Capabilities List -->
+          <StackPanel Spacing="10">
+            <TextBlock Classes="card-header" Text="SUPPORTED CAPABILITIES" />
+            <ItemsControl ItemsSource="{Binding DeviceDiagnostics.SupportedCapabilitiesList}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="x:String">
+                  <controls:StatusPill Classes="compact"
+                                       Margin="0,0,8,8"
+                                       Tone="Info"
+                                       ShowDot="False"
+                                       Content="{Binding}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+
+        </StackPanel>
+      </controls:CardContainer>
+
+    </Grid>
+  </Grid>
+</UserControl>

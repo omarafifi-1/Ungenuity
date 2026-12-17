@@ -103,6 +103,10 @@ public sealed class Cloud3SWirelessDriver
 
     public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3SWireless;
 
+    public ushort? VendorId => Cloud3SWirelessPacketBuilder.VendorId;
+
+    public ushort? ProductId => _activeProductId ?? _candidateProductIds[0];
+
     public SidetoneGainRange SidetoneGainRange => SidetoneGainRange.Symmetric6Db;
 
     public HeadsetConnectionState ConnectionState => (HeadsetConnectionState)Volatile.Read(ref _connectionState);

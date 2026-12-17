@@ -1,6 +1,7 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Security;
+using System.Text;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ungenuity.Core.Capabilities;
@@ -96,6 +97,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public partial string DeviceDisplayName { get; set; }
 
     [ObservableProperty]
+    public partial string UsbVidPidDisplay { get; set; } = "Not detected";
+
+    [ObservableProperty]
     public partial HeadsetCapabilities Capabilities { get; set; }
 
     [ObservableProperty]
@@ -170,12 +174,108 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool ShowHeaderBatteryIcon => !IsStandby && SupportsBatteryStatus && IsConnected && !IsCharging;
     public bool ShowAddIncludesButton => !HasMasterConfigIncludes;
 
+    public bool IsApoReady => IsEqualizerApoInstalled && HasMasterConfigIncludes;
+
+    public bool IsApoInactive => !IsApoReady;
+
+    public string EqualizerApoStatusLabel => IsEqualizerApoInstalled ? "Installed" : "Missing";
+
+    public string MasterIncludesStatusLabel => HasMasterConfigIncludes ? "Hooked" : "Action Needed";
+
+    public string RnNoiseStatusLabel => IsRnNoisePluginInstalled ? "Ready" : "Missing";
+
+    public string SoundVolumeViewStatusLabel => IsSoundVolumeViewAvailable ? "Ready" : "Missing";
+
+    public bool CanOpenEqualizerApoConfigurator =>
+        IsEqualizerApoInstalled &&
+        !string.IsNullOrWhiteSpace(EqualizerApoPathDisplay) &&
+        !string.Equals(EqualizerApoPathDisplay, "Not found", StringComparison.OrdinalIgnoreCase);
+
+    public string DiagnosticSummaryText => DiagnosticWarnings.Count == 0
+        ? "All audio pipeline checks passed"
+        : string.Create(CultureInfo.InvariantCulture, $"{DiagnosticWarnings.Count} diagnostic warning(s)");
+
+    public string PowerStateDisplay => ConnectionState switch
+    {
+        HeadsetConnectionState.Standby => "Standby",
+        HeadsetConnectionState.Disconnected => "Disconnected",
+        _ when !HasBatteryReading => "Reading...",
+        _ when IsCharging => string.Create(CultureInfo.InvariantCulture, $"Charging · {BatteryPercent}%"),
+        _ when BatteryPercent <= 20 => string.Create(CultureInfo.InvariantCulture, $"Low Battery · {BatteryPercent}%"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"Discharging · {BatteryPercent}%"),
+    };
+
+    public string VoicePromptsStatusLabel => VoicePromptsEnabled ? "Enabled" : "Disabled";
+
+    public string SidetoneStatusLabel => SidetoneEnabled ? "Enabled" : "Off";
+
+    public string CapabilitiesSummary => string.Join(", ", SupportedCapabilitiesList);
+
     public string ConnectionStatusLabel => ConnectionState switch
     {
         HeadsetConnectionState.Connected => "Connected",
         HeadsetConnectionState.Standby => "Standby",
         _ => "Disconnected",
     };
+
+    public string SidebarDeviceDisplayName => IsDisconnected ? "No Headset Detected" : DeviceDisplayName;
+
+    public string SidebarConnectionSubtitle => ConnectionState switch
+    {
+        HeadsetConnectionState.Connected => "Connected · USB HID",
+        HeadsetConnectionState.Standby => "Standby · Receiver Ready",
+        _ => "Disconnected",
+    };
+
+    public bool IsBatteryLow =>
+        !IsStandby &&
+        SupportsBatteryStatus &&
+        IsConnected &&
+        HasBatteryReading &&
+        !IsCharging &&
+        BatteryPercent <= 20;
+
+    public string ExplicitBatteryPillLabel => ConnectionState switch
+    {
+        HeadsetConnectionState.Standby => "Standby",
+        _ when !HasBatteryReading => "Battery --%",
+        _ when IsCharging => string.Create(CultureInfo.InvariantCulture, $"Charging {BatteryPercent}%"),
+        _ when BatteryPercent <= 20 => string.Create(CultureInfo.InvariantCulture, $"Battery Low {BatteryPercent}%"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"Battery {BatteryPercent}%"),
+    };
+
+    public string ExplicitBatteryCardLabel => ConnectionState switch
+    {
+        HeadsetConnectionState.Standby => "Standby",
+        HeadsetConnectionState.Disconnected => "Disconnected",
+        _ when !HasBatteryReading => "Battery --%",
+        _ when IsCharging => string.Create(CultureInfo.InvariantCulture, $"Charging {BatteryPercent}%"),
+        _ when BatteryPercent <= 20 => string.Create(CultureInfo.InvariantCulture, $"Battery Low {BatteryPercent}% · Discharging"),
+        _ => string.Create(CultureInfo.InvariantCulture, $"Battery {BatteryPercent}% · Discharging"),
+    };
+
+    public double BatteryProgressPercent => HasBatteryReading && IsConnected ? BatteryPercent : 0.0;
+
+    public bool HasWirelessPowerFeatures => SupportsBatteryStatus || SupportsAutoPowerOff || SupportsVoicePrompts;
+
+    public bool ShowWiredHardwareInfoCard => !HasWirelessPowerFeatures;
+
+    public IReadOnlyList<string> SupportedCapabilitiesList
+    {
+        get
+        {
+            var list = new List<string>();
+            if (SupportsSidetoneToggle) list.Add("Sidetone Toggle");
+            if (SupportsSidetoneLevel) list.Add("Sidetone Gain Control");
+            if (SupportsBatteryStatus) list.Add("Battery Telemetry");
+            if (SupportsAutoPowerOff) list.Add("Auto Power-Off");
+            if (SupportsVoicePrompts) list.Add("Voice Prompts");
+            if (SupportsHardwareEq) list.Add("On-Device Hardware EQ");
+            if (SupportsHardwareMicMuteEvents) list.Add("Hardware Mic Mute");
+            if (list.Count == 0) list.Add("No USB HID Capabilities");
+            return list;
+        }
+    }
 
     public string HeaderBatteryOrStandbyLabel => IsStandby
         ? "Standby"
@@ -200,11 +300,188 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         ? "Never"
         : $"{AutoPowerOffMinutes} min";
 
+    public int AutoPowerOffPresetIndex
+    {
+        get => AutoPowerOffMinutes switch
+        {
+            0 => 0,
+            10 => 1,
+            20 => 2,
+            30 => 3,
+            _ => -1,
+        };
+        set
+        {
+            int? minutes = value switch
+            {
+                0 => 0,
+                1 => 10,
+                2 => 20,
+                3 => 30,
+                _ => null,
+            };
+
+            if (minutes.HasValue && AutoPowerOffMinutes != minutes.Value)
+            {
+                AutoPowerOffMinutes = minutes.Value;
+            }
+        }
+    }
+
     public string SidetoneDbDisplay => SidetoneCurveMapper.FormatDbFromUiPercent(SidetoneUiPercent, _sidetoneGainRange);
 
     public string SidetoneBadgeDisplay => _sidetoneGainRange.DiscreteStepMax.HasValue
         ? SidetoneDbDisplay
         : $"≈ {SidetoneDbDisplay}";
+
+    public string SidetoneHardwareModeSummary => !SupportsAnySidetone
+        ? "Not Supported"
+        : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"Discrete 0–{stepMax} Steps")
+            : SidetoneSliderIsBipolar
+                ? string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
+                : "Hardware Perceptual Curve";
+
+    public bool IsSidetoneInteractive => IsConnected && (!SupportsSidetoneToggle || SidetoneEnabled);
+
+    public double SidetoneArcValue => IsSidetoneInteractive ? SidetoneUiPercent : 0.0;
+
+    public string SidetoneHeroReadout => (SupportsSidetoneToggle && !SidetoneEnabled)
+        ? "OFF"
+        : SidetoneDbDisplay;
+
+    public string SidetoneArcCenterText
+    {
+        get
+        {
+            if (SupportsSidetoneToggle && !SidetoneEnabled)
+            {
+                return "OFF";
+            }
+
+            if (_sidetoneGainRange.DiscreteStepMax is int maxStep and > 0)
+            {
+                int step = Math.Clamp(
+                    (int)Math.Round(Math.Clamp(SidetoneUiPercent, 0, 100) * maxStep / 100.0, MidpointRounding.AwayFromZero),
+                    0,
+                    maxStep);
+                return string.Create(CultureInfo.InvariantCulture, $"{step} / {maxStep}");
+            }
+
+            return SidetoneDbDisplay;
+        }
+    }
+
+    public string SidetoneArcCaption => (SupportsSidetoneToggle && !SidetoneEnabled)
+        ? "SIDETONE"
+        : _sidetoneGainRange.DiscreteStepMax.HasValue
+            ? "LEVEL"
+            : "GAIN";
+
+    public string SidetoneToggleStatusLabel => SidetoneEnabled ? "Active" : "Off";
+
+    public bool SidetoneSliderIsBipolar =>
+        !_sidetoneGainRange.DiscreteStepMax.HasValue &&
+        _sidetoneGainRange.MinDb < 0.0 &&
+        _sidetoneGainRange.MaxDb > 0.0;
+
+    public double SidetoneSliderMinimum =>
+        _sidetoneGainRange.DiscreteStepMax.HasValue
+            ? 0.0
+            : SidetoneSliderIsBipolar
+                ? _sidetoneGainRange.MinDb
+                : 0.0;
+
+    public double SidetoneSliderMaximum =>
+        _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+            ? maxStep
+            : SidetoneSliderIsBipolar
+                ? _sidetoneGainRange.MaxDb
+                : 100.0;
+
+    public double SidetoneSliderTickFrequency =>
+        _sidetoneGainRange.DiscreteStepMax.HasValue
+            ? 1.0
+            : SidetoneSliderIsBipolar
+                ? 1.0
+                : 5.0;
+
+    public bool SidetoneSliderSnapToTick =>
+        _sidetoneGainRange.DiscreteStepMax.HasValue || SidetoneSliderIsBipolar;
+
+    public double SidetoneSliderZeroValue => 0.0;
+
+    public int SidetoneSliderDetentStepCount =>
+        _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+            ? maxStep
+            : SidetoneSliderIsBipolar
+                ? Math.Clamp((int)Math.Round(_sidetoneGainRange.MaxDb - _sidetoneGainRange.MinDb), 2, 24)
+                : 10;
+
+    public string SidetoneSliderMinLabel =>
+        _sidetoneGainRange.DiscreteStepMax.HasValue
+            ? "0"
+            : string.Create(CultureInfo.InvariantCulture, $"{_sidetoneGainRange.MinDb:+0;-0;0} dB");
+
+    public string SidetoneSliderMidLabel =>
+        SidetoneSliderIsBipolar ? "0 dB" : string.Empty;
+
+    public string SidetoneSliderMaxLabel =>
+        _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+            ? string.Create(CultureInfo.InvariantCulture, $"{maxStep}")
+            : string.Create(CultureInfo.InvariantCulture, $"{_sidetoneGainRange.MaxDb:+0;-0;0} dB");
+
+    public double SidetoneSliderValue
+    {
+        get
+        {
+            if (_sidetoneGainRange.DiscreteStepMax is int maxStep and > 0)
+            {
+                return Math.Clamp(
+                    Math.Round(Math.Clamp(SidetoneUiPercent, 0, 100) * maxStep / 100.0, MidpointRounding.AwayFromZero),
+                    0,
+                    maxStep);
+            }
+
+            if (SidetoneSliderIsBipolar)
+            {
+                double db = SidetoneCurveMapper.EstimateDbFromUiPercent(SidetoneUiPercent, _sidetoneGainRange);
+                return Math.Clamp(
+                    Math.Round(db, MidpointRounding.AwayFromZero),
+                    _sidetoneGainRange.MinDb,
+                    _sidetoneGainRange.MaxDb);
+            }
+
+            return SidetoneUiPercent;
+        }
+        set
+        {
+            int nextPercent;
+            if (_sidetoneGainRange.DiscreteStepMax is int maxStep and > 0)
+            {
+                double clampedStep = Math.Clamp(value, 0.0, maxStep);
+                nextPercent = (int)Math.Round(clampedStep * 100.0 / maxStep, MidpointRounding.AwayFromZero);
+            }
+            else if (SidetoneSliderIsBipolar)
+            {
+                double span = _sidetoneGainRange.MaxDb - _sidetoneGainRange.MinDb;
+                double clampedDb = Math.Clamp(value, _sidetoneGainRange.MinDb, _sidetoneGainRange.MaxDb);
+                double t = span > 0.0 ? (clampedDb - _sidetoneGainRange.MinDb) / span : 0.5;
+                nextPercent = (int)Math.Round(t * 100.0, MidpointRounding.AwayFromZero);
+            }
+            else
+            {
+                nextPercent = (int)Math.Round(Math.Clamp(value, 0.0, 100.0), MidpointRounding.AwayFromZero);
+            }
+
+            if (SidetoneUiPercent != nextPercent)
+            {
+                SidetoneUiPercent = nextPercent;
+            }
+        }
+    }
 
     public string SidetoneLevelDescription => _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
         ? string.Create(
@@ -230,6 +507,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             ConnectionState = HeadsetConnectionState.Disconnected;
             IsConnected = false;
             DeviceDisplayName = "No Headset";
+            UsbVidPidDisplay = "Not detected";
             Capabilities = HeadsetCapabilities.None;
             HasBatteryReading = false;
             BatteryPercent = 0;
@@ -237,9 +515,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             IsHardwareMicMuted = false;
             if (gainRangeChanged)
             {
-                OnPropertyChanged(nameof(SidetoneDbDisplay));
-                OnPropertyChanged(nameof(SidetoneBadgeDisplay));
-                OnPropertyChanged(nameof(SidetoneLevelDescription));
+                NotifySidetonePresentation();
             }
             return;
         }
@@ -252,13 +528,15 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         ConnectionState = driver.ConnectionState;
         IsConnected = driver.ConnectionState == HeadsetConnectionState.Connected;
         DeviceDisplayName = driver.DisplayName;
+        UsbVidPidDisplay = driver is { VendorId: ushort vid, ProductId: ushort pid } &&
+                           driver.ConnectionState != HeadsetConnectionState.Disconnected
+            ? string.Create(CultureInfo.InvariantCulture, $"{vid:X4}:{pid:X4}")
+            : "Not detected";
         Capabilities = driver.Capabilities;
 
         if (gainRangeChanged)
         {
-            OnPropertyChanged(nameof(SidetoneDbDisplay));
-            OnPropertyChanged(nameof(SidetoneBadgeDisplay));
-            OnPropertyChanged(nameof(SidetoneLevelDescription));
+            NotifySidetonePresentation();
         }
 
         if (!IsConnected)
@@ -386,6 +664,79 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
 
         OnPropertyChanged(nameof(ShowAddIncludesButton));
+        NotifyDiagnosticsSummaryPresentation();
+    }
+
+    public string BuildDiagnosticsReport()
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine("Ungenuity Hardware & Audio Pipeline Diagnostics");
+        sb.AppendLine("================================================");
+        sb.AppendLine($"Model: {SidebarDeviceDisplayName}");
+        sb.AppendLine($"USB VID:PID: {UsbVidPidDisplay}");
+        sb.AppendLine($"Connection: {ConnectionStatusLabel}");
+        sb.AppendLine($"Capabilities: {CapabilitiesSummary}");
+        sb.AppendLine($"Equalizer APO: {EqualizerApoStatusLabel} ({EqualizerApoPathDisplay})");
+        sb.AppendLine($"Config Includes: {MasterIncludesStatusLabel}");
+        sb.AppendLine($"RNNoise VST2: {RnNoiseStatusLabel} ({RnNoisePluginPathDisplay})");
+        sb.AppendLine($"SoundVolumeView: {SoundVolumeViewStatusLabel} ({SoundVolumeViewPathDisplay})");
+        sb.AppendLine($"HID Trace Logging: {(HidTraceLoggingEnabled ? "Enabled" : "Disabled")} ({HidTraceLogPathDisplay})");
+        sb.AppendLine($"Pipeline Summary: {DiagnosticSummaryText}");
+        if (DiagnosticWarnings.Count > 0)
+        {
+            sb.AppendLine("Warnings:");
+            foreach (string warning in DiagnosticWarnings)
+            {
+                sb.AppendLine($"- {warning}");
+            }
+        }
+        return sb.ToString().TrimEnd();
+    }
+
+    [RelayCommand]
+    private void OpenEqualizerApoConfigurator()
+    {
+        if (!CanOpenEqualizerApoConfigurator)
+        {
+            StatusReporter?.Invoke(
+                "Equalizer APO Not Found",
+                "Equalizer APO installation directory was not detected on this system.",
+                true);
+            return;
+        }
+
+        string configuratorPath = Path.Combine(EqualizerApoPathDisplay, "Configurator.exe");
+        string editorPath = Path.Combine(EqualizerApoPathDisplay, "Editor.exe");
+        string? targetPath = File.Exists(configuratorPath)
+            ? configuratorPath
+            : File.Exists(editorPath)
+                ? editorPath
+                : null;
+
+        if (targetPath is not null && _platformShellService.TryLaunchExternalFile(targetPath))
+        {
+            StatusReporter?.Invoke(
+                "Equalizer APO Launched",
+                $"Opened {Path.GetFileName(targetPath)}.",
+                false);
+            return;
+        }
+
+        StatusReporter?.Invoke(
+            "Unable to Open Configurator",
+            $"Could not locate or launch Equalizer APO Configurator.exe in '{EqualizerApoPathDisplay}'.",
+            true);
+    }
+
+    [RelayCommand]
+    private async Task CopyDiagnosticsAsync()
+    {
+        string report = BuildDiagnosticsReport();
+        await _platformShellService.CopyTextToClipboardAsync(report).ConfigureAwait(false);
+        _dispatcher.Invoke(() => StatusReporter?.Invoke(
+            "Diagnostics Copied",
+            "Copied hardware and audio pipeline diagnostics to the clipboard.",
+            false));
     }
 
     [RelayCommand]
@@ -519,6 +870,10 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(IsBatteryLow));
+        OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
+        OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
+        OnPropertyChanged(nameof(BatteryProgressPercent));
     }
 
     partial void OnIsChargingChanged(bool value)
@@ -527,6 +882,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(IsBatteryLow));
+        OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
+        OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
     }
 
     partial void OnHasBatteryReadingChanged(bool value)
@@ -534,7 +892,14 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(IsBatteryLow));
+        OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
+        OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
+        OnPropertyChanged(nameof(BatteryProgressPercent));
     }
+
+    partial void OnDeviceDisplayNameChanged(string value) =>
+        OnPropertyChanged(nameof(SidebarDeviceDisplayName));
 
     partial void OnCapabilitiesChanged(HeadsetCapabilities value)
     {
@@ -547,14 +912,35 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(SupportsVoicePrompts));
         OnPropertyChanged(nameof(SupportsHardwareMicMuteEvents));
         OnPropertyChanged(nameof(IsExperimentalDriver));
+        OnPropertyChanged(nameof(HasWirelessPowerFeatures));
+        OnPropertyChanged(nameof(ShowWiredHardwareInfoCard));
+        OnPropertyChanged(nameof(SupportedCapabilitiesList));
+        OnPropertyChanged(nameof(CapabilitiesSummary));
+        OnPropertyChanged(nameof(SidetoneHardwareModeSummary));
         NotifyConnectionAndBatteryPresentation();
     }
 
-    partial void OnHasMasterConfigIncludesChanged(bool value) =>
+    partial void OnIsEqualizerApoInstalledChanged(bool value) =>
+        NotifyDiagnosticsSummaryPresentation();
+
+    partial void OnEqualizerApoPathDisplayChanged(string value) =>
+        OnPropertyChanged(nameof(CanOpenEqualizerApoConfigurator));
+
+    partial void OnHasMasterConfigIncludesChanged(bool value)
+    {
         OnPropertyChanged(nameof(ShowAddIncludesButton));
+        NotifyDiagnosticsSummaryPresentation();
+    }
+
+    partial void OnIsRnNoisePluginInstalledChanged(bool value) =>
+        NotifyDiagnosticsSummaryPresentation();
+
+    partial void OnIsSoundVolumeViewAvailableChanged(bool value) =>
+        NotifyDiagnosticsSummaryPresentation();
 
     partial void OnSidetoneEnabledChanged(bool value)
     {
+        NotifySidetonePresentation();
         if (_suppressHardwareWrites)
         {
             return;
@@ -573,8 +959,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             return;
         }
 
-        OnPropertyChanged(nameof(SidetoneDbDisplay));
-        OnPropertyChanged(nameof(SidetoneBadgeDisplay));
+        NotifySidetonePresentation();
 
         if (_suppressHardwareWrites)
         {
@@ -594,6 +979,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
 
         OnPropertyChanged(nameof(AutoPowerOffDisplay));
+        OnPropertyChanged(nameof(AutoPowerOffPresetIndex));
 
         if (_suppressHardwareWrites)
         {
@@ -605,6 +991,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     partial void OnVoicePromptsEnabledChanged(bool value)
     {
+        OnPropertyChanged(nameof(VoicePromptsStatusLabel));
         if (_suppressHardwareWrites)
         {
             return;
@@ -852,9 +1239,37 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
+    private void NotifySidetonePresentation()
+    {
+        OnPropertyChanged(nameof(SidetoneDbDisplay));
+        OnPropertyChanged(nameof(SidetoneBadgeDisplay));
+        OnPropertyChanged(nameof(SidetoneLevelDescription));
+        OnPropertyChanged(nameof(IsSidetoneInteractive));
+        OnPropertyChanged(nameof(SidetoneArcValue));
+        OnPropertyChanged(nameof(SidetoneHeroReadout));
+        OnPropertyChanged(nameof(SidetoneArcCenterText));
+        OnPropertyChanged(nameof(SidetoneArcCaption));
+        OnPropertyChanged(nameof(SidetoneToggleStatusLabel));
+        OnPropertyChanged(nameof(SidetoneStatusLabel));
+        OnPropertyChanged(nameof(SidetoneSliderIsBipolar));
+        OnPropertyChanged(nameof(SidetoneSliderMinimum));
+        OnPropertyChanged(nameof(SidetoneSliderMaximum));
+        OnPropertyChanged(nameof(SidetoneSliderTickFrequency));
+        OnPropertyChanged(nameof(SidetoneSliderSnapToTick));
+        OnPropertyChanged(nameof(SidetoneSliderZeroValue));
+        OnPropertyChanged(nameof(SidetoneSliderDetentStepCount));
+        OnPropertyChanged(nameof(SidetoneSliderMinLabel));
+        OnPropertyChanged(nameof(SidetoneSliderMidLabel));
+        OnPropertyChanged(nameof(SidetoneSliderMaxLabel));
+        OnPropertyChanged(nameof(SidetoneSliderValue));
+        OnPropertyChanged(nameof(SidetoneHardwareModeSummary));
+    }
+
     private void NotifyConnectionAndBatteryPresentation()
     {
         OnPropertyChanged(nameof(ConnectionStatusLabel));
+        OnPropertyChanged(nameof(SidebarDeviceDisplayName));
+        OnPropertyChanged(nameof(SidebarConnectionSubtitle));
         OnPropertyChanged(nameof(IsStandby));
         OnPropertyChanged(nameof(IsDisconnected));
         OnPropertyChanged(nameof(ShowDisconnectedNotice));
@@ -862,9 +1277,27 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(ShowHeaderBatteryOrStandbyPill));
         OnPropertyChanged(nameof(ShowHeaderChargingIcon));
         OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
+        OnPropertyChanged(nameof(IsBatteryLow));
+        OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
+        OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
+        OnPropertyChanged(nameof(BatteryProgressPercent));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(PowerStateDisplay));
+        NotifySidetonePresentation();
+    }
+
+    private void NotifyDiagnosticsSummaryPresentation()
+    {
+        OnPropertyChanged(nameof(IsApoReady));
+        OnPropertyChanged(nameof(IsApoInactive));
+        OnPropertyChanged(nameof(EqualizerApoStatusLabel));
+        OnPropertyChanged(nameof(MasterIncludesStatusLabel));
+        OnPropertyChanged(nameof(RnNoiseStatusLabel));
+        OnPropertyChanged(nameof(SoundVolumeViewStatusLabel));
+        OnPropertyChanged(nameof(CanOpenEqualizerApoConfigurator));
+        OnPropertyChanged(nameof(DiagnosticSummaryText));
     }
 
     public void Dispose()

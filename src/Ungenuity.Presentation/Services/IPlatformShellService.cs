@@ -11,6 +11,8 @@ public interface IPlatformShellService
     Task CopyTextToClipboardAsync(string text, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
+    bool TryLaunchExternalFile(string filePath) => false;
+
     void RequestShowMainWindow()
     {
     }

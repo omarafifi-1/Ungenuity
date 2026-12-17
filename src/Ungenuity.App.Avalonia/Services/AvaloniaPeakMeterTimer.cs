@@ -30,7 +30,7 @@ public sealed class AvaloniaPeakMeterTimer : IPeakMeterTimer
             {
                 _timer = new DispatcherTimer(DispatcherPriority.Background)
                 {
-                    Interval = TimeSpan.FromMilliseconds(50),
+                    Interval = TimeSpan.FromMilliseconds(25),
                 };
                 _timer.Tick += OnTimerTick;
             }

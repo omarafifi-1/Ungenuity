@@ -10,6 +10,8 @@ public interface IHeadsetDriver : IAsyncDisposable
     HeadsetAudioTarget AudioTarget { get; }
     HeadsetConnectionState ConnectionState { get; }
     bool IsConnected { get; }
+    ushort? VendorId => null;
+    ushort? ProductId => null;
 
     event EventHandler<bool>? ConnectionChanged;
     event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;

@@ -18,6 +18,7 @@ public sealed class App : Application
     private ServiceProvider? _serviceProvider;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
+    private AvaloniaTrayService? _trayService;
     private bool _isExiting;
 
     public override void Initialize()
@@ -57,10 +58,25 @@ public sealed class App : Application
                 hidTraceEnabled: options.EnableHidTrace,
                 topLevelProvider: () => _mainWindow,
                 requestShowWindow: BringWindowToFront,
-                requestExitApplication: () => desktop.Shutdown(0));
+                requestExitApplication: () =>
+                {
+                    if (_mainWindow is not null)
+                    {
+                        _mainWindow.MinimizeToTrayOnClose = false;
+                    }
+
+                    desktop.Shutdown(0);
+                });
 
             _mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
             _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
+            _mainWindow.Icon = AvaloniaTrayIconFactory.CreateAppWindowIcon(this);
+            _mainWindow.MinimizeToTrayOnClose = true;
+            _trayService = new AvaloniaTrayService(
+                this,
+                _mainViewModel,
+                _mainWindow,
+                _serviceProvider.GetRequiredService<IPlatformShellService>());
             desktop.MainWindow = _mainWindow;
             desktop.Exit += OnDesktopExit;
 
@@ -150,6 +166,8 @@ public sealed class App : Application
         }
 
         _isExiting = true;
+        _trayService?.Dispose();
+        _trayService = null;
         _mainViewModel = null;
         _mainWindow = null;
 

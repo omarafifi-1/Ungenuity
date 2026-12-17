@@ -19,4 +19,12 @@ public interface IAudioEndpointService : IDisposable
     Task SetMuteAsync(string endpointId, bool muted, CancellationToken cancellationToken = default);
     float GetPeakLevel(string endpointId);
     float GetHeadsetMicPeakLevel();
+
+    void StartMicMetering()
+    {
+    }
+
+    void StopMicMetering()
+    {
+    }
 }

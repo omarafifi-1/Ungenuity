@@ -1,0 +1,414 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
+             x:Class="Ungenuity.App.Avalonia.Views.MicrophoneView"
+             x:DataType="pvm:MainViewModel">
+
+  <Grid ColumnDefinitions="0.92*,1.08*"
+        ColumnSpacing="{DynamicResource PageGridGap}">
+
+    <!-- Left Card: Input & Live Level -->
+    <controls:CardContainer Grid.Column="0"
+                            Header="INPUT &amp; LIVE LEVEL"
+                            Padding="{DynamicResource PageCardPadding}"
+                            IsActive="{Binding !Microphone.IsEffectivelyMuted}">
+      <controls:CardContainer.HeaderRight>
+        <controls:StatusPill Classes="compact"
+                             Tone="{Binding Microphone.IsEffectivelyMuted, Converter={StaticResource BoolToMicMuteToneConverter}}"
+                             Content="{Binding Microphone.MicMuteStatusLabel}" />
+      </controls:CardContainer.HeaderRight>
+
+      <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="14">
+
+        <!-- Capture Endpoint Readout -->
+        <TextBlock Grid.Row="0"
+                   Classes="secondary-text"
+                   Text="{Binding Microphone.CaptureEndpointName}"
+                   ToolTip.Tip="{Binding Microphone.CaptureEndpointName}"
+                   TextTrimming="CharacterEllipsis" />
+
+        <!-- Hero Input Volume Arc Gauge -->
+        <StackPanel Grid.Row="1"
+                    Spacing="8"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center">
+          <controls:ArcGaugeControl Width="140"
+                                    Height="140"
+                                    Minimum="0"
+                                    Maximum="100"
+                                    Value="{Binding Microphone.MicVolumePercent, Mode=TwoWay}"
+                                    IsEnabled="{Binding Microphone.HasCaptureEndpoint}"
+                                    IsWarningState="{Binding Microphone.IsEffectivelyMuted}"
+                                    CenterTextOverride="{Binding Microphone.MicArcCenterText}"
+                                    Caption="{Binding Microphone.MicArcCaption}" />
+          <TextBlock Classes="muted-text"
+                     HorizontalAlignment="Center"
+                     Text="Drag arc or slider to adjust Windows input level" />
+        </StackPanel>
+
+        <!-- Prominent Mute / Unmute Button + Mute Source Indicator -->
+        <StackPanel Grid.Row="2" Spacing="8">
+          <Button Classes="secondary tall"
+                  Classes.warning="{Binding Microphone.IsEffectivelyMuted}"
+                  HorizontalAlignment="Stretch"
+                  IsEnabled="{Binding Microphone.HasCaptureEndpoint}"
+                  Command="{Binding Microphone.ToggleMicMuteCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="9" VerticalAlignment="Center">
+              <Path Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    IsVisible="{Binding !Microphone.IsEffectivelyMuted}"
+                    Data="{DynamicResource IconMicrophone}" />
+              <Path Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    Stroke="{Binding $parent[Button].Foreground}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    IsVisible="{Binding Microphone.IsEffectivelyMuted}"
+                    Data="{DynamicResource IconMicOff}" />
+              <TextBlock VerticalAlignment="Center"
+                         Text="{Binding Microphone.MicMuteButtonLabel}" />
+            </StackPanel>
+          </Button>
+
+          <!-- Live / Unmuted Source Banner -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="12,8"
+                  IsVisible="{Binding !Microphone.IsEffectivelyMuted}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Ellipse Grid.Column="0"
+                       Width="6"
+                       Height="6"
+                       VerticalAlignment="Center"
+                       Fill="{DynamicResource StatusSuccess}" />
+              <TextBlock Grid.Column="1"
+                         Classes="secondary-text"
+                         VerticalAlignment="Center"
+                         Text="{Binding Microphone.MicMuteSourceNote}"
+                         TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Amber Warning Banner Distinguishing Hardware vs Windows Mute -->
+          <Border Background="{DynamicResource StatusWarningTint}"
+                  BorderBrush="{DynamicResource StatusWarningBorder}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="12,8"
+                  IsVisible="{Binding Microphone.IsEffectivelyMuted}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Path Grid.Column="0"
+                    Width="14"
+                    Height="14"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Stroke="{DynamicResource StatusWarning}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Data="{DynamicResource IconMicOff}" />
+              <TextBlock Grid.Column="1"
+                         Classes="secondary-text"
+                         Foreground="{DynamicResource StatusWarning}"
+                         VerticalAlignment="Center"
+                         Text="{Binding Microphone.MicMuteSourceNote}"
+                         TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+        </StackPanel>
+
+        <!-- Input Volume PrecisionSlider Well -->
+        <Border Grid.Row="3"
+                Background="{DynamicResource BgGraphWell}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusControl}"
+                Padding="14,11"
+                IsEnabled="{Binding Microphone.HasCaptureEndpoint}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0"
+                         Classes="card-header"
+                         VerticalAlignment="Center"
+                         Text="INPUT VOLUME" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-accent"
+                         VerticalAlignment="Center"
+                         Text="{Binding Microphone.MicVolumeDisplay}" />
+            </Grid>
+            <controls:PrecisionSlider Minimum="0"
+                                      Maximum="100"
+                                      TickFrequency="5"
+                                      IsSnapToTickEnabled="False"
+                                      IsBipolar="False"
+                                      ShowDetentTicks="True"
+                                      DetentStepCount="10"
+                                      Value="{Binding Microphone.MicVolumePercent, Mode=TwoWay}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Custom DrawingContext Studio Peak Meter -->
+        <Border Grid.Row="4"
+                Background="{DynamicResource BgGraphWell}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusControl}"
+                Padding="14,11">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto">
+              <TextBlock Grid.Column="0"
+                         Classes="card-header"
+                         VerticalAlignment="Center"
+                         Text="LIVE INPUT LEVEL" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding !Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicPeakDisplay}" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-warning"
+                         FontSize="11"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicPeakDisplay}" />
+            </Grid>
+
+            <controls:MicLevelMeterControl Height="34"
+                                           ShowScaleTicks="True"
+                                           Level="{Binding Microphone.EffectiveMicPeakLevel}"
+                                           IsMuted="{Binding Microphone.IsEffectivelyMuted}" />
+          </StackPanel>
+        </Border>
+
+      </Grid>
+    </controls:CardContainer>
+
+    <!-- Right Card: Voice Processing (Mic DSP) -->
+    <controls:CardContainer Grid.Column="1"
+                            Header="VOICE PROCESSING (MIC DSP)"
+                            Padding="{DynamicResource PageCardPadding}">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="secondary compact"
+                Command="{Binding Microphone.ResetMicDspCommand}">
+          <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+            <Path Width="13"
+                  Height="13"
+                  Stretch="Uniform"
+                  Stroke="{DynamicResource TextSecondary}"
+                  StrokeThickness="1.7"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round"
+                  Data="{DynamicResource IconUndo}" />
+            <TextBlock VerticalAlignment="Center" Text="Reset Mic DSP" />
+          </StackPanel>
+        </Button>
+      </controls:CardContainer.HeaderRight>
+
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
+        <StackPanel Spacing="14">
+
+          <!-- AI Noise Suppression (RNNoise) -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="label-text" Text="AI Noise Suppression (RNNoise)" />
+                  <TextBlock Classes="secondary-text"
+                             TextWrapping="Wrap"
+                             Text="Real-time neural voice isolation in Equalizer APO before EQ and gain (requires 48 kHz mic format)." />
+                </StackPanel>
+                <ToggleSwitch Grid.Column="1"
+                              VerticalAlignment="Center"
+                              IsChecked="{Binding Microphone.RnNoiseEnabled, Mode=TwoWay}" />
+              </Grid>
+
+              <Expander Header="Advanced VST ChunkData"
+                        HorizontalAlignment="Stretch"
+                        IsExpanded="False">
+                <StackPanel Spacing="6" Margin="4,6,4,2">
+                  <TextBlock Classes="muted-text"
+                             TextWrapping="Wrap"
+                             Text="Optional Equalizer APO-exported ChunkData string. Leave blank unless supplying a custom VST preset." />
+                  <TextBox PlaceholderText="Omitted when blank"
+                           Text="{Binding Microphone.RnnoiseChunkData, Mode=TwoWay}" />
+                </StackPanel>
+              </Expander>
+            </StackPanel>
+          </Border>
+
+          <!-- High-Pass Rumble Filter -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,12">
+            <StackPanel Spacing="10">
+              <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="10">
+                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                  <TextBlock Classes="label-text" Text="High-Pass Rumble Filter" />
+                  <TextBlock Classes="secondary-text"
+                             TextWrapping="Wrap"
+                             Text="Attenuates desk thumps, plosives, and low-frequency fan hum (60–160 Hz)." />
+                </StackPanel>
+                <TextBlock Grid.Column="1"
+                           Classes="metric-accent"
+                           VerticalAlignment="Center"
+                           IsVisible="{Binding Microphone.HighPassEnabled}"
+                           Text="{Binding Microphone.HighPassHzDisplay}" />
+                <ToggleSwitch Grid.Column="2"
+                              VerticalAlignment="Center"
+                              IsChecked="{Binding Microphone.HighPassEnabled, Mode=TwoWay}" />
+              </Grid>
+
+              <StackPanel Spacing="4" IsEnabled="{Binding Microphone.HighPassEnabled}">
+                <controls:PrecisionSlider Minimum="60"
+                                          Maximum="160"
+                                          TickFrequency="5"
+                                          IsSnapToTickEnabled="True"
+                                          IsBipolar="False"
+                                          ShowDetentTicks="True"
+                                          DetentStepCount="10"
+                                          Value="{Binding Microphone.HighPassHz, Mode=TwoWay}" />
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                  <TextBlock Grid.Column="0" Classes="metric-sm" Text="60 Hz" />
+                  <TextBlock Grid.Column="1" Classes="metric-sm" HorizontalAlignment="Center" Text="Cutoff Frequency" />
+                  <TextBlock Grid.Column="2" Classes="metric-sm" Text="160 Hz" />
+                </Grid>
+              </StackPanel>
+            </StackPanel>
+          </Border>
+
+          <!-- 3-Band Voice Tone EQ & Mic Preamp Gain (Bipolar PrecisionSliders) -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,12">
+            <StackPanel Spacing="12">
+              <StackPanel Spacing="2">
+                <TextBlock Classes="card-header" Text="VOICE TONE EQ &amp; PREAMP" />
+                <TextBlock Classes="secondary-text"
+                           Text="Shape vocal warmth, midrange clarity, and final capture gain (±12 dB)." />
+              </StackPanel>
+
+              <!-- Low Shelf (120 Hz) -->
+              <Grid ColumnDefinitions="126,*,64" ColumnSpacing="10">
+                <TextBlock Grid.Column="0"
+                           Classes="label-text"
+                           VerticalAlignment="Center"
+                           Text="Low (120 Hz)" />
+                <controls:PrecisionSlider Grid.Column="1"
+                                          Minimum="-12"
+                                          Maximum="12"
+                                          ZeroValue="0"
+                                          TickFrequency="0.5"
+                                          IsSnapToTickEnabled="True"
+                                          IsBipolar="True"
+                                          ShowDetentTicks="True"
+                                          DetentStepCount="8"
+                                          Value="{Binding Microphone.LowGainDb, Mode=TwoWay}" />
+                <TextBlock Grid.Column="2"
+                           Classes="metric"
+                           TextAlignment="Right"
+                           VerticalAlignment="Center"
+                           Text="{Binding Microphone.LowGainDisplay}" />
+              </Grid>
+
+              <!-- Mid Presence (1 kHz) -->
+              <Grid ColumnDefinitions="126,*,64" ColumnSpacing="10">
+                <TextBlock Grid.Column="0"
+                           Classes="label-text"
+                           VerticalAlignment="Center"
+                           Text="Mid (1 kHz)" />
+                <controls:PrecisionSlider Grid.Column="1"
+                                          Minimum="-12"
+                                          Maximum="12"
+                                          ZeroValue="0"
+                                          TickFrequency="0.5"
+                                          IsSnapToTickEnabled="True"
+                                          IsBipolar="True"
+                                          ShowDetentTicks="True"
+                                          DetentStepCount="8"
+                                          Value="{Binding Microphone.MidGainDb, Mode=TwoWay}" />
+                <TextBlock Grid.Column="2"
+                           Classes="metric"
+                           TextAlignment="Right"
+                           VerticalAlignment="Center"
+                           Text="{Binding Microphone.MidGainDisplay}" />
+              </Grid>
+
+              <!-- High Shelf (6 kHz) -->
+              <Grid ColumnDefinitions="126,*,64" ColumnSpacing="10">
+                <TextBlock Grid.Column="0"
+                           Classes="label-text"
+                           VerticalAlignment="Center"
+                           Text="High (6 kHz)" />
+                <controls:PrecisionSlider Grid.Column="1"
+                                          Minimum="-12"
+                                          Maximum="12"
+                                          ZeroValue="0"
+                                          TickFrequency="0.5"
+                                          IsSnapToTickEnabled="True"
+                                          IsBipolar="True"
+                                          ShowDetentTicks="True"
+                                          DetentStepCount="8"
+                                          Value="{Binding Microphone.HighGainDb, Mode=TwoWay}" />
+                <TextBlock Grid.Column="2"
+                           Classes="metric"
+                           TextAlignment="Right"
+                           VerticalAlignment="Center"
+                           Text="{Binding Microphone.HighGainDisplay}" />
+              </Grid>
+
+              <!-- Hairline Divider + Mic Preamp -->
+              <Border BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="0,1,0,0"
+                      Padding="0,12,0,0">
+                <Grid ColumnDefinitions="126,*,64" ColumnSpacing="10">
+                  <TextBlock Grid.Column="0"
+                             Classes="label-text"
+                             FontWeight="SemiBold"
+                             VerticalAlignment="Center"
+                             Text="Mic Preamp" />
+                  <controls:PrecisionSlider Grid.Column="1"
+                                            Minimum="-12"
+                                            Maximum="12"
+                                            ZeroValue="0"
+                                            TickFrequency="0.5"
+                                            IsSnapToTickEnabled="True"
+                                            IsBipolar="True"
+                                            ShowDetentTicks="True"
+                                            DetentStepCount="8"
+                                            Value="{Binding Microphone.GainDb, Mode=TwoWay}" />
+                  <TextBlock Grid.Column="2"
+                             Classes="metric-accent"
+                             TextAlignment="Right"
+                             VerticalAlignment="Center"
+                             Text="{Binding Microphone.GainDbDisplay}" />
+                </Grid>
+              </Border>
+
+            </StackPanel>
+          </Border>
+
+        </StackPanel>
+      </ScrollViewer>
+    </controls:CardContainer>
+
+  </Grid>
+</UserControl>

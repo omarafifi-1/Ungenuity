@@ -29,6 +29,8 @@
   <Color x:Key="StatusSuccessColor">#22C55E</Color>
   <Color x:Key="StatusSuccessTintColor">#1A22C55E</Color>
   <Color x:Key="StatusSuccessBorderColor">#6622C55E</Color>
+  <Color x:Key="StatusDangerColor">#EF4444</Color>
+  <Color x:Key="WindowCloseHoverColor">#33EF4444</Color>
   <Color x:Key="AccentInfoTintColor">#1A00E5FF</Color>
   <Color x:Key="AccentInfoBorderColor">#6600E5FF</Color>
 
@@ -63,6 +65,8 @@
   <SolidColorBrush x:Key="StatusSuccess" Color="{StaticResource StatusSuccessColor}" />
   <SolidColorBrush x:Key="StatusSuccessTint" Color="{StaticResource StatusSuccessTintColor}" />
   <SolidColorBrush x:Key="StatusSuccessBorder" Color="{StaticResource StatusSuccessBorderColor}" />
+  <SolidColorBrush x:Key="StatusDanger" Color="{StaticResource StatusDangerColor}" />
+  <SolidColorBrush x:Key="WindowCloseHover" Color="{StaticResource WindowCloseHoverColor}" />
   <SolidColorBrush x:Key="AccentInfoTint" Color="{StaticResource AccentInfoTintColor}" />
   <SolidColorBrush x:Key="AccentInfoBorder" Color="{StaticResource AccentInfoBorderColor}" />
 
@@ -111,6 +115,9 @@
   <sys:Double x:Key="SectionGapValue">16</sys:Double>
 
   <Thickness x:Key="CardPadding">16</Thickness>
+  <Thickness x:Key="PageCardPadding">20</Thickness>
+  <Thickness x:Key="PageViewportPadding">20</Thickness>
+  <sys:Double x:Key="PageGridGap">16</sys:Double>
   <Thickness x:Key="CardHeaderMargin">0,0,0,12</Thickness>
   <Thickness x:Key="PillPadding">10,4</Thickness>
   <Thickness x:Key="ButtonPadding">14,8</Thickness>

@@ -1,0 +1,182 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
+             x:Class="Ungenuity.App.Avalonia.Views.SpatialAudioView"
+             x:DataType="pvm:MainViewModel">
+
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
+    <StackPanel Spacing="{DynamicResource PageGridGap}">
+
+      <!-- Primary Card: Spatial Virtualization Mode -->
+      <controls:CardContainer Header="SPATIAL VIRTUALIZATION MODE"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsActive="{Binding !SpatialAudio.IsOffSelected}">
+        <controls:CardContainer.HeaderRight>
+          <controls:StatusPill Classes="compact"
+                               Tone="{Binding !SpatialAudio.IsOffSelected, Converter={StaticResource BoolToActiveToneConverter}}"
+                               Content="{Binding SpatialAudio.ActiveModeTitle}" />
+        </controls:CardContainer.HeaderRight>
+
+        <StackPanel Spacing="16">
+          <TextBlock Classes="secondary-text"
+                     TextWrapping="Wrap"
+                     Text="Select how Windows Spatial Sound or Equalizer APO renders virtual surround positioning for your headset." />
+
+          <!-- >= 46px SegmentedModePill -->
+          <controls:SegmentedModePill SelectedIndex="{Binding SpatialAudio.SelectedModeIndex, Mode=TwoWay}">
+            <controls:SegmentedModeItem IconData="{DynamicResource IconSpeakerOff}" Content="Off" />
+            <controls:SegmentedModeItem IconData="{DynamicResource IconSpatial}" Content="DTS:X" />
+            <controls:SegmentedModeItem IconData="{DynamicResource IconSpeakerOn}" Content="Windows Sonic" />
+            <controls:SegmentedModeItem IconData="{DynamicResource IconHeadset}" Content="HeSuVi" />
+          </controls:SegmentedModePill>
+
+          <!-- Recessed Active Mode Explanation Well -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="16,14">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="14">
+              <Border Grid.Column="0"
+                      Width="42"
+                      Height="42"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      Background="{DynamicResource BgCardElevated}"
+                      BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="1"
+                      VerticalAlignment="Center">
+                <Path Width="20"
+                      Height="20"
+                      Stretch="Uniform"
+                      HorizontalAlignment="Center"
+                      VerticalAlignment="Center"
+                      Stroke="{DynamicResource AccentPrimary}"
+                      StrokeThickness="1.7"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Data="{Binding SpatialAudio.SelectedMode, Converter={StaticResource SpatialModeToIconConverter}}" />
+              </Border>
+
+              <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
+                <TextBlock Classes="label-text"
+                           FontWeight="SemiBold"
+                           Text="{Binding SpatialAudio.ActiveModeTitle}" />
+                <TextBlock Classes="secondary-text"
+                           TextWrapping="Wrap"
+                           Text="{Binding SpatialAudio.ActiveModeExplanation}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+
+          <!-- Conditional Switch Result Status Strip -->
+          <Border Background="{DynamicResource BgCardElevated}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,10"
+                  IsVisible="{Binding SpatialAudio.HasStatusMessage}">
+            <StackPanel Spacing="2">
+              <TextBlock Classes="label-text"
+                         Text="{Binding SpatialAudio.StatusTitle}" />
+              <TextBlock Classes="secondary-text"
+                         TextWrapping="Wrap"
+                         Text="{Binding SpatialAudio.StatusMessage}" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+      </controls:CardContainer>
+
+      <!-- Conditional HeSuVi HRTF Card -->
+      <controls:CardContainer Header="HESUVI IMPULSE RESPONSE (HRTF)"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsVisible="{Binding SpatialAudio.IsHeSuViSelected}"
+                              IsActive="{Binding SpatialAudio.HasHeSuViWavPath}">
+        <controls:CardContainer.HeaderRight>
+          <controls:StatusPill Classes="compact"
+                               Tone="{Binding SpatialAudio.HasHeSuViWavPath, Converter={StaticResource BoolToPrereqToneConverter}}"
+                               Content="{Binding SpatialAudio.HeSuViWavFileName}" />
+        </controls:CardContainer.HeaderRight>
+
+        <StackPanel Spacing="14">
+
+          <!-- Equalizer APO Prerequisite Warning (when APO is missing or config.txt lacks includes) -->
+          <Border Background="{DynamicResource StatusWarningTint}"
+                  BorderBrush="{DynamicResource StatusWarningBorder}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,12"
+                  IsVisible="{Binding DeviceDiagnostics.IsApoInactive}">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <Path Grid.Column="0"
+                    Width="16"
+                    Height="16"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Stroke="{DynamicResource StatusWarning}"
+                    StrokeThickness="1.7"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Data="{DynamicResource IconWarning}" />
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="label-text"
+                           Foreground="{DynamicResource StatusWarning}"
+                           Text="Equalizer APO Prerequisite Inactive" />
+                <TextBlock Classes="secondary-text"
+                           TextWrapping="Wrap"
+                           Text="HeSuVi convolution requires Equalizer APO and active Ungenuity playback includes in config.txt." />
+              </StackPanel>
+              <Button Grid.Column="2"
+                      Classes="secondary compact"
+                      VerticalAlignment="Center"
+                      Content="Open Settings →"
+                      Command="{Binding NavigateToTabCommand}"
+                      CommandParameter="5" />
+            </Grid>
+          </Border>
+
+          <!-- Current .wav Impulse Path Well -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="14,12">
+            <StackPanel Spacing="6">
+              <TextBlock Classes="card-header" Text="CONVOLUTION IMPULSE FILE (.WAV)" />
+              <TextBlock Classes="metric-sm"
+                         Foreground="{DynamicResource TextPrimary}"
+                         TextWrapping="Wrap"
+                         Text="{Binding SpatialAudio.HeSuViWavPathDisplay}" />
+            </StackPanel>
+          </Border>
+
+          <!-- Browse & Clear Actions -->
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <Button Classes="primary"
+                    Command="{Binding SpatialAudio.BrowseHeSuViWavCommand}">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <Path Width="15"
+                      Height="15"
+                      Stretch="Uniform"
+                      Stroke="{DynamicResource TextPrimary}"
+                      StrokeThickness="1.7"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Data="{DynamicResource IconFolderOpen}" />
+                <TextBlock VerticalAlignment="Center" Text="Browse .wav File" />
+              </StackPanel>
+            </Button>
+
+            <Button Classes="secondary"
+                    Content="Clear File"
+                    IsEnabled="{Binding SpatialAudio.HasHeSuViWavPath}"
+                    Command="{Binding SpatialAudio.ClearHeSuViWavCommand}" />
+          </StackPanel>
+
+        </StackPanel>
+      </controls:CardContainer>
+
+    </StackPanel>
+  </ScrollViewer>
+</UserControl>

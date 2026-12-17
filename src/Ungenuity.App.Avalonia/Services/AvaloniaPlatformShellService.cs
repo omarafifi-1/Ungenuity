@@ -1,3 +1,5 @@
+using System.ComponentModel;
+using System.Diagnostics;
 using Avalonia.Controls;
 using Avalonia.Input.Platform;
 using Avalonia.Threading;
@@ -142,6 +144,28 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
     public void RequestShowMainWindow() => _onShowMainWindow?.Invoke();
 
     public void RequestExitApplication() => _onExitApplication?.Invoke();
+
+    public bool TryLaunchExternalFile(string filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath) || !File.Exists(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = filePath,
+                UseShellExecute = true,
+            });
+            return true;
+        }
+        catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
+        {
+            return false;
+        }
+    }
 
 #if WINDOWS
     private static void TryRemoveLegacyValue()

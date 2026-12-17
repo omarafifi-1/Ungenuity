@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
+using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 using Ungenuity.Core.Capabilities;
@@ -8,6 +9,14 @@ using Ungenuity.Core.Models;
 using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.Presentation.ViewModels;
+
+public enum EqStatusKind
+{
+    ApoActive,
+    HardwareEq,
+    Bypassed,
+    ApoInactive,
+}
 
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
@@ -52,6 +61,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private bool _suppressProfileSwitch;
     private bool _suppressDirtyTracking;
+    private bool _isWindowVisible;
+    private int? _microphoneTabIndex;
     private bool _initialized;
     private bool _disposed;
 
@@ -134,6 +145,48 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public bool CanDeleteSelectedProfile => Profiles.Count > 1 && SelectedProfile is not null;
 
+    public bool IsNotRenamingProfile => !IsRenamingProfile;
+
+    public EqStatusKind EqStatusKind
+    {
+        get
+        {
+            if (AudioEq.IsEqBypassed)
+            {
+                return EqStatusKind.Bypassed;
+            }
+
+            if (DeviceDiagnostics.SupportsHardwareEq &&
+                DeviceDiagnostics.HardwareEqEnabled &&
+                DeviceDiagnostics.IsConnected)
+            {
+                return EqStatusKind.HardwareEq;
+            }
+
+            if (DeviceDiagnostics.IsEqualizerApoInstalled &&
+                DeviceDiagnostics.HasMasterConfigIncludes)
+            {
+                return EqStatusKind.ApoActive;
+            }
+
+            return EqStatusKind.ApoInactive;
+        }
+    }
+
+    public string EqStatusLabel => EqStatusKind switch
+    {
+        EqStatusKind.Bypassed => "EQ Bypassed",
+        EqStatusKind.HardwareEq => "Hardware EQ",
+        EqStatusKind.ApoActive => "APO Active",
+        _ => "APO Inactive",
+    };
+
+    public string SpatialApoStatusLabel => !SpatialAudio.IsHeSuViSelected
+        ? "Not Required"
+        : DeviceDiagnostics.IsApoReady
+            ? "Required · Active"
+            : "Required · Inactive";
+
     public async Task InitializeAsync(CancellationToken cancellationToken = default)
     {
         if (_disposed)
@@ -209,6 +262,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 DeviceDiagnostics.RefreshDiagnostics();
                 HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
+                NotifyEqStatusPresentation();
             }
             finally
             {
@@ -231,6 +285,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
+    public int? MicrophoneTabIndex
+    {
+        get => _microphoneTabIndex;
+        set
+        {
+            if (_microphoneTabIndex != value)
+            {
+                _microphoneTabIndex = value;
+                UpdateMicMeterActivation();
+            }
+        }
+    }
+
     public void OnWindowVisibilityChanged(bool isVisible)
     {
         if (_disposed)
@@ -238,7 +305,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        Microphone.SetMeterActive(isVisible);
+        _isWindowVisible = isVisible;
+        UpdateMicMeterActivation();
+    }
+
+    private void UpdateMicMeterActivation()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        bool isOnMicTab = !_microphoneTabIndex.HasValue || SelectedTabIndex == _microphoneTabIndex.Value;
+        Microphone.SetMeterActive(_isWindowVisible && isOnMicTab);
     }
 
     [RelayCommand]
@@ -514,9 +593,53 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private async Task RevertProfileChangesAsync()
+    {
+        if (SelectedProfile is null)
+        {
+            return;
+        }
+
+        UserProfile target = SelectedProfile;
+        _suppressProfileSwitch = true;
+        _suppressDirtyTracking = true;
+        try
+        {
+            EditableProfileName = target.Name;
+            IsRenamingProfile = false;
+            LoadProfileIntoViewModels(target);
+            HasUnsavedChanges = false;
+        }
+        finally
+        {
+            _suppressDirtyTracking = false;
+            _suppressProfileSwitch = false;
+        }
+
+        await ApplyProfileAndSurfaceResultAsync(target).ConfigureAwait(false);
+    }
+
+    [RelayCommand]
     private void DismissStatusBanner()
     {
         IsStatusBannerOpen = false;
+    }
+
+    [RelayCommand]
+    private void NavigateToTab(object? parameter)
+    {
+        int? tabIndex = parameter switch
+        {
+            int i => i,
+            double d => (int)Math.Round(d),
+            string s when int.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out int parsed) => parsed,
+            _ => null,
+        };
+
+        if (tabIndex is >= 0 and <= 5)
+        {
+            SelectedTabIndex = tabIndex.Value;
+        }
     }
 
     [RelayCommand]
@@ -545,9 +668,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await _dispatcher.InvokeAsync(() => SelectedProfile = match).ConfigureAwait(false);
     }
 
+    partial void OnSelectedTabIndexChanged(int value) => UpdateMicMeterActivation();
+
     partial void OnEditableProfileNameChanged(string value) => UpdateHasUnsavedChanges();
 
-    partial void OnIsRenamingProfileChanged(bool value) => UpdateHasUnsavedChanges();
+    partial void OnIsRenamingProfileChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsNotRenamingProfile));
+        UpdateHasUnsavedChanges();
+    }
 
     partial void OnSelectedProfileChanged(UserProfile? value)
     {
@@ -683,6 +812,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SpatialAudio.LoadFromProfile(profile.SpatialMode, profile.HeSuViWavPath);
         Microphone.LoadFromProfile(profile.MicDspSettings);
         DeviceDiagnostics.LoadFromProfile(profile);
+        NotifyEqStatusPresentation();
     }
 
     private void WireChildViewModels()
@@ -986,6 +1116,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdateDriverPresentation()
     {
         DeviceDiagnostics.UpdateDriverState(_activeDriver);
+        NotifyEqStatusPresentation();
 
         if (_activeDriver.ConnectionState == HeadsetConnectionState.Connected &&
             DeviceDiagnostics.SupportsBatteryStatus &&
@@ -1292,6 +1423,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             UpdateHasUnsavedChanges();
         }
+
+        if (string.IsNullOrEmpty(e.PropertyName) ||
+            e.PropertyName is nameof(AudioEqViewModel.IsEqBypassed)
+                or nameof(DeviceDiagnosticsViewModel.IsEqualizerApoInstalled)
+                or nameof(DeviceDiagnosticsViewModel.HasMasterConfigIncludes)
+                or nameof(DeviceDiagnosticsViewModel.HardwareEqEnabled)
+                or nameof(DeviceDiagnosticsViewModel.IsConnected)
+                or nameof(DeviceDiagnosticsViewModel.Capabilities)
+                or nameof(SpatialAudioViewModel.SelectedMode))
+        {
+            NotifyEqStatusPresentation();
+        }
+    }
+
+    private void NotifyEqStatusPresentation()
+    {
+        OnPropertyChanged(nameof(EqStatusKind));
+        OnPropertyChanged(nameof(EqStatusLabel));
+        OnPropertyChanged(nameof(SpatialApoStatusLabel));
     }
 
     private void UpdateHasUnsavedChanges()

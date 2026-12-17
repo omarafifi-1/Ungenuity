@@ -1,0 +1,495 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
+             x:Class="Ungenuity.App.Avalonia.Views.DashboardView"
+             x:DataType="pvm:MainViewModel">
+
+  <!-- Unified 3-Column Bento Grid so vertical seams align pixel-for-pixel across Row 0 and Row 1 -->
+  <Grid RowDefinitions="Auto,*"
+        ColumnDefinitions="1*,1*,1.05*"
+        ColumnSpacing="{DynamicResource PageGridGap}"
+        RowSpacing="{DynamicResource PageGridGap}">
+
+    <!-- ROW 0, COL 0: Microphone (Read-Only Telemetry; live metering lives in Microphone tab) -->
+    <controls:CardContainer Grid.Row="0"
+                            Grid.Column="0"
+                            Header="MICROPHONE"
+                            Padding="18">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="2" />
+      </controls:CardContainer.HeaderRight>
+
+      <Grid RowDefinitions="*,Auto" RowSpacing="12">
+        <controls:ArcGaugeControl Grid.Row="0"
+                                  Width="96"
+                                  Height="96"
+                                  HorizontalAlignment="Center"
+                                  VerticalAlignment="Center"
+                                  Minimum="0"
+                                  Maximum="100"
+                                  Value="{Binding Microphone.MicVolumePercent, Mode=OneWay}"
+                                  IsReadOnly="True"
+                                  IsHitTestVisible="False"
+                                  IsWarningState="{Binding Microphone.IsEffectivelyMuted}"
+                                  CenterTextOverride="{Binding Microphone.MicArcCenterText}"
+                                  Caption="{Binding Microphone.MicArcCaption}" />
+
+        <!-- Key-Value Telemetry Rows -->
+        <StackPanel Grid.Row="1" Spacing="0">
+          <Border BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="0,1,0,1"
+                  Padding="0,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Noise Suppression" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         Text="{Binding Microphone.RnNoiseStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <Border Padding="0,8,0,0">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Mic Mute" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding !Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicMuteStatusLabel}" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-warning"
+                         FontSize="11"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicMuteStatusLabel}" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </controls:CardContainer>
+
+    <!-- ROW 0, COL 1: Spatial Audio (Read-Only Telemetry) -->
+    <controls:CardContainer Grid.Row="0"
+                            Grid.Column="1"
+                            Header="SPATIAL AUDIO"
+                            Padding="18">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="3" />
+      </controls:CardContainer.HeaderRight>
+
+      <Grid RowDefinitions="*,Auto" RowSpacing="12">
+        <StackPanel Grid.Row="0"
+                    VerticalAlignment="Center"
+                    Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <Border Width="40"
+                    Height="40"
+                    CornerRadius="{DynamicResource RadiusControl}"
+                    Background="{DynamicResource BgGraphWell}"
+                    BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="1">
+              <Path Width="18"
+                    Height="18"
+                    Stretch="Uniform"
+                    HorizontalAlignment="Center"
+                    VerticalAlignment="Center"
+                    Stroke="{DynamicResource AccentPrimary}"
+                    StrokeThickness="1.7"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Data="{Binding SpatialAudio.SelectedMode, Converter={StaticResource SpatialModeToIconConverter}}" />
+            </Border>
+            <StackPanel VerticalAlignment="Center" Spacing="2">
+              <TextBlock Classes="muted-text" Text="ACTIVE MODE" />
+              <TextBlock Classes="metric"
+                         FontSize="17"
+                         Text="{Binding SpatialAudio.ActiveModeTitle}" />
+            </StackPanel>
+          </StackPanel>
+
+          <TextBlock Classes="secondary-text"
+                     Text="{Binding SpatialAudio.ActiveModeSummary}"
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <!-- Clean Status Rows Matching Sibling Cards' Rhythm -->
+        <StackPanel Grid.Row="1" Spacing="0">
+          <Border BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="0,1,0,1"
+                  Padding="0,8">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Engine" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         Text="{Binding SpatialAudio.ActiveEngineLabel}" />
+            </Grid>
+          </Border>
+
+          <Border BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="0,0,0,1"
+                  Padding="0,8"
+                  IsVisible="{Binding SpatialAudio.ShowDashboardHeSuViFileRow}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="APO Dependency" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         Text="{Binding SpatialApoStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <Border Padding="0,8,0,0"
+                  IsVisible="{Binding !SpatialAudio.ShowDashboardHeSuViFileRow}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="APO Dependency" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         Text="{Binding SpatialApoStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <Border Padding="0,8,0,0"
+                  IsVisible="{Binding SpatialAudio.ShowDashboardHeSuViFileRow}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Active File" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center"
+                         Text="{Binding SpatialAudio.HeSuViWavFileName}"
+                         ToolTip.Tip="{Binding SpatialAudio.HeSuViWavPathDisplay}"
+                         TextTrimming="CharacterEllipsis" />
+            </Grid>
+          </Border>
+        </StackPanel>
+      </Grid>
+    </controls:CardContainer>
+
+    <!-- ROW 0, COL 2 (Wireless): Headset & Power (Read-Only Telemetry) -->
+    <controls:CardContainer Grid.Row="0"
+                            Grid.Column="2"
+                            Header="HEADSET &amp; POWER"
+                            Padding="18"
+                            IsVisible="{Binding DeviceDiagnostics.HasWirelessPowerFeatures}">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="4" />
+      </controls:CardContainer.HeaderRight>
+
+      <StackPanel VerticalAlignment="Center" Spacing="0">
+        <!-- Power State + Thin Progress Bar -->
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,0,0,9"
+                IsVisible="{Binding DeviceDiagnostics.SupportsBatteryStatus}">
+          <StackPanel Spacing="6">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Power State" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         HorizontalAlignment="Right"
+                         VerticalAlignment="Center"
+                         Text="{Binding DeviceDiagnostics.PowerStateDisplay}" />
+            </Grid>
+            <ProgressBar Classes="battery-bar"
+                         Classes.low="{Binding DeviceDiagnostics.IsBatteryLow}"
+                         Classes.charging="{Binding DeviceDiagnostics.IsCharging}"
+                         IsHitTestVisible="False"
+                         Minimum="0"
+                         Maximum="100"
+                         Value="{Binding DeviceDiagnostics.BatteryProgressPercent}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Auto Power-Off -->
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8"
+                IsVisible="{Binding DeviceDiagnostics.SupportsAutoPowerOff}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0"
+                       Classes="muted-text"
+                       VerticalAlignment="Center"
+                       Text="Auto Power-Off" />
+            <TextBlock Grid.Column="1"
+                       Classes="metric-sm"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.AutoPowerOffDisplay}" />
+          </Grid>
+        </Border>
+
+        <!-- Voice Prompts -->
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8"
+                IsVisible="{Binding DeviceDiagnostics.SupportsVoicePrompts}">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0"
+                       Classes="muted-text"
+                       VerticalAlignment="Center"
+                       Text="Voice Prompts" />
+            <TextBlock Grid.Column="1"
+                       Classes="metric-sm"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.VoicePromptsStatusLabel}" />
+          </Grid>
+        </Border>
+
+        <!-- Connection -->
+        <Border Padding="0,8,0,0">
+          <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+            <TextBlock Grid.Column="0"
+                       Classes="muted-text"
+                       VerticalAlignment="Center"
+                       Text="Connection" />
+            <TextBlock Grid.Column="1"
+                       Classes="metric-sm"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </controls:CardContainer>
+
+    <!-- ROW 0, COL 2 (Wired): Headset & Power (Read-Only Telemetry) -->
+    <controls:CardContainer Grid.Row="0"
+                            Grid.Column="2"
+                            Header="HEADSET &amp; POWER"
+                            Padding="18"
+                            IsVisible="{Binding DeviceDiagnostics.ShowWiredHardwareInfoCard}">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="4" />
+      </controls:CardContainer.HeaderRight>
+
+      <StackPanel VerticalAlignment="Center" Spacing="0">
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,0,0,8">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Model" />
+            <TextBlock Grid.Column="1"
+                       Classes="label-text"
+                       FontSize="12"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidebarDeviceDisplayName}"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Interface" />
+            <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="USB HID" />
+          </Grid>
+        </Border>
+
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Equalizer APO" />
+            <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="{Binding EqStatusLabel}" />
+          </Grid>
+        </Border>
+
+        <Border Padding="0,8,0,0">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Sidetone Range" />
+            <TextBlock Grid.Column="1"
+                       Classes="secondary-text"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidetoneHardwareModeSummary}"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </controls:CardContainer>
+
+    <!-- ROW 1, COL 0..1: 10-Band Equalizer (Read-Only Curve Preview) -->
+    <controls:CardContainer Grid.Row="1"
+                            Grid.Column="0"
+                            Grid.ColumnSpan="2"
+                            Padding="{DynamicResource PageCardPadding}"
+                            IsActive="{Binding AudioEq.IsEqActive}">
+      <Grid RowDefinitions="Auto,*">
+
+        <!-- Read-Only Header Strip -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto"
+              Margin="0,0,0,12">
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      Spacing="10"
+                      VerticalAlignment="Center">
+            <TextBlock Classes="card-header"
+                       VerticalAlignment="Center"
+                       Text="10-BAND EQUALIZER" />
+            <controls:StatusPill Classes="compact"
+                                 Tone="{Binding EqStatusKind, Converter={StaticResource EqStatusKindToToneConverter}}"
+                                 Content="{Binding EqStatusLabel}" />
+            <Border Background="{DynamicResource BgGraphWell}"
+                    BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="{DynamicResource RadiusPill}"
+                    Padding="9,3"
+                    ToolTip.Tip="Effective preamp headroom">
+              <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                <TextBlock Classes="muted-text" VerticalAlignment="Center" Text="PREAMP" />
+                <TextBlock Classes="metric-sm"
+                           VerticalAlignment="Center"
+                           Text="{Binding AudioEq.EffectivePreampDisplay}" />
+              </StackPanel>
+            </Border>
+          </StackPanel>
+
+          <Button Grid.Column="1"
+                  Classes="card-nav-link"
+                  VerticalAlignment="Center"
+                  Content="Configure →"
+                  Command="{Binding NavigateToTabCommand}"
+                  CommandParameter="1" />
+        </Grid>
+
+        <!-- Read-Only EQ Curve Preview -->
+        <controls:EqCurveControl Grid.Row="1"
+                                 MinHeight="240"
+                                 VerticalAlignment="Stretch"
+                                 IsReadOnly="True"
+                                 IsHitTestVisible="False"
+                                 Bands="{Binding AudioEq.Bands}"
+                                 IsBypassed="{Binding AudioEq.IsEqBypassed}"
+                                 ShowBypassOverlayPill="False"
+                                 ShowFrequencyLabels="True" />
+
+      </Grid>
+    </controls:CardContainer>
+
+    <!-- ROW 1, COL 2: Sidetone Monitoring (Read-Only Telemetry) -->
+    <controls:CardContainer Grid.Row="1"
+                            Grid.Column="2"
+                            Header="SIDETONE MONITORING"
+                            Padding="{DynamicResource PageCardPadding}">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="4" />
+      </controls:CardContainer.HeaderRight>
+
+      <Grid RowDefinitions="Auto,*,Auto" RowSpacing="14">
+
+        <!-- Status Key-Value Row -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto">
+          <TextBlock Grid.Column="0"
+                     Classes="muted-text"
+                     VerticalAlignment="Center"
+                     Text="Status" />
+          <controls:StatusPill Grid.Column="1"
+                               Classes="compact"
+                               Tone="{Binding DeviceDiagnostics.SidetoneEnabled, Converter={StaticResource BoolToEnabledToneConverter}}"
+                               Content="{Binding DeviceDiagnostics.SidetoneStatusLabel}" />
+        </Grid>
+
+        <!-- Center Read-Only Telemetry Well -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource BgGraphWell}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusControl}"
+                Padding="16,14"
+                VerticalAlignment="Center">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="card-header"
+                       HorizontalAlignment="Center"
+                       Text="MONITORING GAIN" />
+
+            <TextBlock Classes="metric-lg"
+                       HorizontalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidetoneHeroReadout}" />
+
+            <StackPanel Spacing="5">
+              <ProgressBar Classes="sidetone-bar"
+                           Classes.off="{Binding !DeviceDiagnostics.IsSidetoneInteractive}"
+                           IsHitTestVisible="False"
+                           Minimum="0"
+                           Maximum="100"
+                           Value="{Binding DeviceDiagnostics.SidetoneArcValue}" />
+              <Grid ColumnDefinitions="Auto,*,Auto">
+                <TextBlock Grid.Column="0"
+                           Classes="metric-sm"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMinLabel}" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-sm"
+                           HorizontalAlignment="Center"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMidLabel}" />
+                <TextBlock Grid.Column="2"
+                           Classes="metric-sm"
+                           Text="{Binding DeviceDiagnostics.SidetoneSliderMaxLabel}" />
+              </Grid>
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Hardware Range Footer Row -->
+        <Border Grid.Row="2"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,1,0,0"
+                Padding="0,10,0,0">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <TextBlock Grid.Column="0"
+                       Classes="muted-text"
+                       VerticalAlignment="Center"
+                       Text="Hardware Range" />
+            <TextBlock Grid.Column="1"
+                       Classes="secondary-text"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidetoneHardwareModeSummary}"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+      </Grid>
+    </controls:CardContainer>
+
+  </Grid>
+</UserControl>

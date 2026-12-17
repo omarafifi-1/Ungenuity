@@ -39,6 +39,9 @@ public sealed class ArcGaugeControl : Control
     public static readonly StyledProperty<double> StrokeWidthProperty =
         AvaloniaProperty.Register<ArcGaugeControl, double>(nameof(StrokeWidth), 6.0);
 
+    public static readonly StyledProperty<bool> IsReadOnlyProperty =
+        AvaloniaProperty.Register<ArcGaugeControl, bool>(nameof(IsReadOnly));
+
     private bool _isDragging;
 
     static ArcGaugeControl()
@@ -52,6 +55,7 @@ public sealed class ArcGaugeControl : Control
             CenterTextOverrideProperty,
             CaptionProperty,
             StrokeWidthProperty,
+            IsReadOnlyProperty,
             IsEnabledProperty);
     }
 
@@ -103,10 +107,25 @@ public sealed class ArcGaugeControl : Control
         set => SetValue(StrokeWidthProperty, value);
     }
 
+    public bool IsReadOnly
+    {
+        get => GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
+    protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
+    {
+        base.OnPropertyChanged(change);
+        if (change.Property == IsReadOnlyProperty && change.GetNewValue<bool>())
+        {
+            _isDragging = false;
+        }
+    }
+
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!IsEnabled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
+        if (IsReadOnly || !IsEnabled || !e.GetCurrentPoint(this).Properties.IsLeftButtonPressed)
         {
             return;
         }
@@ -120,7 +139,7 @@ public sealed class ArcGaugeControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!_isDragging || !IsEnabled)
+        if (IsReadOnly || !_isDragging || !IsEnabled)
         {
             return;
         }

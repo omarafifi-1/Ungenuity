@@ -3,6 +3,7 @@ using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 using NAudio.CoreAudioApi;
 using NAudio.CoreAudioApi.Interfaces;
+using NAudio.Wave;
 
 namespace Ungenuity.Audio.Windows.Endpoints;
 
@@ -21,6 +22,14 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
     private MMDevice? _trackedCaptureDevice;
     private AudioEndpointVolumeNotificationDelegate? _playbackVolumeHandler;
     private AudioEndpointVolumeNotificationDelegate? _captureVolumeHandler;
+    private WasapiCapture? _activeMicCapture;
+    private MMDevice? _activeMicCaptureDevice;
+    private string? _activeMicCaptureEndpointId;
+    private volatile bool _micMeteringRequested;
+    private volatile bool _captureRunning;
+    private volatile bool _captureFallbackToMeterInfo;
+    private int _captureLiveLevelBits;
+    private long _lastCaptureFrameTicks;
     private volatile bool _initialized;
     private int _disposedFlag;
 
@@ -161,11 +170,50 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         }
     }
 
+    public void StartMicMetering()
+    {
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _micMeteringRequested = true;
+        _mtaDispatcher.EnqueueFireAndForget(EnsureMicCaptureMatchesStateOnMta);
+    }
+
+    public void StopMicMetering()
+    {
+        _micMeteringRequested = false;
+        _captureRunning = false;
+        _captureFallbackToMeterInfo = false;
+        Volatile.Write(ref _captureLiveLevelBits, 0);
+
+        if (IsDisposed)
+        {
+            return;
+        }
+
+        _mtaDispatcher.EnqueueFireAndForget(StopMicCaptureOnMta);
+    }
+
     public float GetHeadsetMicPeakLevel()
     {
         if (IsDisposed || !_initialized)
         {
             return 0.0f;
+        }
+
+        if (_captureRunning)
+        {
+            float level = BitConverter.Int32BitsToSingle(Volatile.Read(ref _captureLiveLevelBits));
+            long ageMs = Environment.TickCount64 - Volatile.Read(ref _lastCaptureFrameTicks);
+            if (ageMs > 120 && level > 0.0f)
+            {
+                level = AudioSampleLevelCalculator.SmoothLevel(level, 0.0f);
+                Volatile.Write(ref _captureLiveLevelBits, BitConverter.SingleToInt32Bits(level));
+            }
+
+            return Math.Clamp(level, 0.0f, 1.0f);
         }
 
         try
@@ -205,11 +253,15 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
         try
         {
-            return Math.Clamp(_trackedCaptureDevice.AudioMeterInformation.MasterPeakValue, 0.0f, 1.0f);
+            float raw = Math.Clamp(_trackedCaptureDevice.AudioMeterInformation.MasterPeakValue, 0.0f, 1.0f);
+            return _micMeteringRequested && _captureFallbackToMeterInfo
+                ? AudioSampleLevelCalculator.LinearToMeterScalar(raw)
+                : raw;
         }
         catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
         {
             // Device handle may have been invalidated by USB unplug or audio service restart.
+            StopMicCaptureOnMta();
             DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
             ScheduleRefreshFromNotification();
             return 0.0f;
@@ -321,6 +373,8 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
             isCapture: true,
             ref _trackedCaptureDevice,
             ref _captureVolumeHandler);
+
+        EnsureMicCaptureMatchesStateOnMta();
     }
 
     private void RebindTrackedDeviceOnMta(
@@ -391,6 +445,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     private void DisposeComResourcesOnMta()
     {
+        StopMicCaptureOnMta();
         DetachTrackedDevice(ref _trackedPlaybackDevice, ref _playbackVolumeHandler);
         DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
 
@@ -411,6 +466,154 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
             _enumerator.Dispose();
             _enumerator = null;
             _notificationClient = null;
+        }
+    }
+
+    private void EnsureMicCaptureMatchesStateOnMta()
+    {
+        if (IsDisposed || !_micMeteringRequested)
+        {
+            StopMicCaptureOnMta();
+            return;
+        }
+
+        MMDeviceEnumerator enumerator = EnsureInitializedOnMta();
+        if (_trackedCaptureDevice is null)
+        {
+            StopMicCaptureOnMta();
+            return;
+        }
+
+        string targetId = _trackedCaptureDevice.ID;
+        if (_activeMicCapture is not null &&
+            _captureRunning &&
+            string.Equals(_activeMicCaptureEndpointId, targetId, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        StopMicCaptureOnMta();
+
+        MMDevice? captureDevice = null;
+        WasapiCapture? capture = null;
+        try
+        {
+            captureDevice = enumerator.GetDevice(targetId);
+            capture = new WasapiCapture(captureDevice, useEventSync: true, audioBufferMillisecondsLength: 30);
+            capture.DataAvailable += OnMicCaptureDataAvailable;
+            capture.RecordingStopped += OnMicCaptureRecordingStopped;
+
+            _activeMicCaptureDevice = captureDevice;
+            _activeMicCapture = capture;
+            _activeMicCaptureEndpointId = targetId;
+            _captureFallbackToMeterInfo = false;
+            _captureRunning = true;
+            Volatile.Write(ref _captureLiveLevelBits, 0);
+            Volatile.Write(ref _lastCaptureFrameTicks, Environment.TickCount64);
+
+            capture.StartRecording();
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidOperationException or ArgumentException)
+        {
+            if (capture is not null)
+            {
+                capture.DataAvailable -= OnMicCaptureDataAvailable;
+                capture.RecordingStopped -= OnMicCaptureRecordingStopped;
+                capture.Dispose();
+            }
+            else
+            {
+                captureDevice?.Dispose();
+            }
+
+            _activeMicCapture = null;
+            _activeMicCaptureDevice = null;
+            _activeMicCaptureEndpointId = null;
+            _captureRunning = false;
+            _captureFallbackToMeterInfo = true;
+            Volatile.Write(ref _captureLiveLevelBits, 0);
+        }
+    }
+
+    private void StopMicCaptureOnMta()
+    {
+        WasapiCapture? capture = _activeMicCapture;
+        MMDevice? captureDevice = _activeMicCaptureDevice;
+
+        _activeMicCapture = null;
+        _activeMicCaptureDevice = null;
+        _activeMicCaptureEndpointId = null;
+        _captureRunning = false;
+        Volatile.Write(ref _captureLiveLevelBits, 0);
+
+        if (capture is not null)
+        {
+            capture.DataAvailable -= OnMicCaptureDataAvailable;
+            capture.RecordingStopped -= OnMicCaptureRecordingStopped;
+            try
+            {
+                capture.StopRecording();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException)
+            {
+                // Capture stream may already be stopped or invalidated.
+            }
+
+            try
+            {
+                capture.Dispose();
+            }
+            catch (Exception ex) when (ex is COMException or InvalidOperationException or ObjectDisposedException)
+            {
+                // Ignore COM teardown races.
+            }
+        }
+
+        captureDevice?.Dispose();
+    }
+
+    private void OnMicCaptureDataAvailable(object? sender, WaveInEventArgs e)
+    {
+        if (IsDisposed || !_micMeteringRequested || e.BytesRecorded <= 0)
+        {
+            return;
+        }
+
+        if (sender is not WasapiCapture capture || !ReferenceEquals(capture, _activeMicCapture))
+        {
+            return;
+        }
+
+        float linearPeak = AudioSampleLevelCalculator.ComputePeakLinear(
+            e.Buffer.AsSpan(0, e.BytesRecorded),
+            capture.WaveFormat);
+        float targetLevel = AudioSampleLevelCalculator.LinearToMeterScalar(linearPeak);
+        float currentLevel = BitConverter.Int32BitsToSingle(Volatile.Read(ref _captureLiveLevelBits));
+        float smoothed = AudioSampleLevelCalculator.SmoothLevel(currentLevel, targetLevel);
+
+        Volatile.Write(ref _captureLiveLevelBits, BitConverter.SingleToInt32Bits(smoothed));
+        Volatile.Write(ref _lastCaptureFrameTicks, Environment.TickCount64);
+    }
+
+    private void OnMicCaptureRecordingStopped(object? sender, StoppedEventArgs e)
+    {
+        if (!ReferenceEquals(sender, _activeMicCapture))
+        {
+            return;
+        }
+
+        _captureRunning = false;
+        Volatile.Write(ref _captureLiveLevelBits, 0);
+
+        if (!IsDisposed)
+        {
+            _mtaDispatcher.EnqueueFireAndForget(() =>
+            {
+                if (ReferenceEquals(sender, _activeMicCapture))
+                {
+                    StopMicCaptureOnMta();
+                }
+            });
         }
     }
 

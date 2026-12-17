@@ -78,6 +78,8 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
     [ObservableProperty]
     public partial double EffectivePreampDb { get; set; }
 
+    public bool IsEqActive => !IsEqBypassed;
+
     public string ManualPreampDisplay =>
         string.Create(CultureInfo.InvariantCulture, $"{(ManualPreampDb >= 0.0 ? "+" : string.Empty)}{ManualPreampDb:0.0} dB");
 
@@ -213,6 +215,18 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
+    private void NudgePreampDown()
+    {
+        ManualPreampDb = Math.Clamp(Math.Round((ManualPreampDb - 0.5) * 2.0, MidpointRounding.AwayFromZero) / 2.0, -12.0, 12.0);
+    }
+
+    [RelayCommand]
+    private void NudgePreampUp()
+    {
+        ManualPreampDb = Math.Clamp(Math.Round((ManualPreampDb + 0.5) * 2.0, MidpointRounding.AwayFromZero) / 2.0, -12.0, 12.0);
+    }
+
+    [RelayCommand]
     private async Task ResetFlatAsync()
     {
         CancelPendingDebounce();
@@ -293,6 +307,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 
     partial void OnIsEqBypassedChanged(bool value)
     {
+        OnPropertyChanged(nameof(IsEqActive));
         UpdateEffectivePreamp();
 
         if (!_suppressDspWrites)

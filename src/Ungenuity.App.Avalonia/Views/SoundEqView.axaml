@@ -1,0 +1,190 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
+             x:Class="Ungenuity.App.Avalonia.Views.SoundEqView"
+             x:DataType="pvm:MainViewModel">
+
+  <Grid RowDefinitions="*,Auto"
+        RowSpacing="{DynamicResource PageGridGap}">
+
+    <!-- Hero 10-Band Studio Equalizer Rack -->
+    <controls:CardContainer Grid.Row="0"
+                            Padding="{DynamicResource PageCardPadding}"
+                            IsActive="{Binding AudioEq.IsEqActive}">
+      <Grid RowDefinitions="Auto,Auto,*,Auto">
+
+        <!-- Clean EQ Header Strip: Title + Single APO/EQ Pill | Preamp + Bypass + Reset Flat -->
+        <Grid Grid.Row="0"
+              ColumnDefinitions="*,Auto"
+              Margin="0,0,0,12">
+          <StackPanel Grid.Column="0"
+                      Orientation="Horizontal"
+                      Spacing="10"
+                      VerticalAlignment="Center">
+            <TextBlock Classes="card-header"
+                       VerticalAlignment="Center"
+                       Text="10-BAND EQUALIZER" />
+            <controls:StatusPill Classes="compact"
+                                 Tone="{Binding EqStatusKind, Converter={StaticResource EqStatusKindToToneConverter}}"
+                                 Content="{Binding EqStatusLabel}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1"
+                      Orientation="Horizontal"
+                      Spacing="12"
+                      VerticalAlignment="Center">
+
+            <!-- Compact Preamp Control & Live Readout -->
+            <Border Background="{DynamicResource BgGraphWell}"
+                    BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="1"
+                    CornerRadius="{DynamicResource RadiusControl}"
+                    Padding="10,4"
+                    ToolTip.Tip="Effective preamp headroom (manual preamp minus peak positive band boost)">
+              <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+                <TextBlock Classes="muted-text"
+                           VerticalAlignment="Center"
+                           Text="PREAMP" />
+                <Button Classes="secondary micro-stepper"
+                        Content="-"
+                        ToolTip.Tip="Decrease manual preamp (-0.5 dB)"
+                        Command="{Binding AudioEq.NudgePreampDownCommand}" />
+                <TextBlock Classes="metric-accent"
+                           MinWidth="60"
+                           TextAlignment="Center"
+                           VerticalAlignment="Center"
+                           Text="{Binding AudioEq.EffectivePreampDisplay}" />
+                <Button Classes="secondary micro-stepper"
+                        Content="+"
+                        ToolTip.Tip="Increase manual preamp (+0.5 dB)"
+                        Command="{Binding AudioEq.NudgePreampUpCommand}" />
+              </StackPanel>
+            </Border>
+
+            <!-- EQ Bypass Toggle -->
+            <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+              <TextBlock Classes="secondary-text"
+                         VerticalAlignment="Center"
+                         Text="Bypass" />
+              <ToggleSwitch IsChecked="{Binding AudioEq.IsEqBypassed, Mode=TwoWay}" />
+            </StackPanel>
+
+            <!-- Reset Flat -->
+            <Button Classes="secondary compact"
+                    Content="Reset Flat"
+                    Command="{Binding AudioEq.ResetFlatCommand}" />
+          </StackPanel>
+        </Grid>
+
+        <!-- Widescreen Logarithmic 10-Band EQ Curve (frequency labels shown once on fader lanes below) -->
+        <controls:EqCurveControl Grid.Row="1"
+                                 Height="242"
+                                 Bands="{Binding AudioEq.Bands}"
+                                 IsBypassed="{Binding AudioEq.IsEqBypassed}"
+                                 ShowBypassOverlayPill="False"
+                                 ShowFrequencyLabels="False" />
+
+        <!-- 10 Recessed Vertical Studio Fader Lanes -->
+        <ItemsControl Grid.Row="2"
+                      Margin="0,12,0,0"
+                      VerticalAlignment="Stretch"
+                      ItemsSource="{Binding AudioEq.Bands}"
+                      IsEnabled="{Binding AudioEq.IsEqActive}"
+                      Opacity="{Binding AudioEq.IsEqActive, Converter={StaticResource BoolToOpacityConverter}}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <UniformGrid Columns="10" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="pvm:EqBandViewModel">
+              <Border Background="{DynamicResource BgGraphWell}"
+                      BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="1"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      Padding="4,10"
+                      Margin="3,0"
+                      VerticalAlignment="Stretch">
+                <Grid RowDefinitions="Auto,*,Auto" RowSpacing="8">
+                  <TextBlock Grid.Row="0"
+                             Classes="metric-sm"
+                             HorizontalAlignment="Center"
+                             Text="{Binding GainLabel}" />
+                  <controls:VerticalEqSlider Grid.Row="1"
+                                             MinHeight="118"
+                                             VerticalAlignment="Stretch"
+                                             HorizontalAlignment="Center"
+                                             Value="{Binding GainDb, Mode=TwoWay}"
+                                             ToolTip.Tip="Drag to adjust band gain; double-click to reset to 0.0 dB" />
+                  <TextBlock Grid.Row="2"
+                             Classes="muted-text"
+                             HorizontalAlignment="Center"
+                             Text="{Binding ShortFrequencyLabel}"
+                             ToolTip.Tip="{Binding FrequencyLabel}" />
+                </Grid>
+              </Border>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <!-- Bottom Quick Profiles Strip -->
+        <Border Grid.Row="3"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,1,0,0"
+                Margin="0,12,0,0"
+                Padding="0,12,0,0">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+            <TextBlock Grid.Column="0"
+                       Classes="card-header"
+                       VerticalAlignment="Center"
+                       Text="QUICK PROFILES" />
+            <ItemsControl Grid.Column="1"
+                          ItemsSource="{Binding TrayProfileItems}">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <WrapPanel Orientation="Horizontal" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="pvm:ProfileMenuItemViewModel">
+                  <Button Margin="0,0,8,0"
+                          Classes="secondary chip"
+                          Classes.cyan-active="{Binding IsActive}"
+                          Command="{Binding SelectCommand}"
+                          Content="{Binding Name}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <TextBlock Grid.Column="2"
+                       Classes="muted-text"
+                       VerticalAlignment="Center"
+                       Text="Double-click node or fader to reset 0 dB" />
+          </Grid>
+        </Border>
+
+      </Grid>
+    </controls:CardContainer>
+
+    <!-- Conditional On-Device Hardware EQ Card (Hidden when headset lacks HardwareEq capability) -->
+    <controls:CardContainer Grid.Row="1"
+                            Padding="20,14"
+                            IsVisible="{Binding DeviceDiagnostics.SupportsHardwareEq}"
+                            IsActive="{Binding DeviceDiagnostics.HardwareEqEnabled}">
+      <Grid ColumnDefinitions="*,Auto" ColumnSpacing="16">
+        <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
+          <TextBlock Classes="card-header" Text="ON-DEVICE HARDWARE EQ" />
+          <TextBlock Classes="secondary-text"
+                     Text="Store this 10-band curve in headset flash (±8 dB). Software Equalizer APO EQ pauses while enabled."
+                     TextWrapping="Wrap" />
+        </StackPanel>
+
+        <ToggleSwitch Grid.Column="1"
+                      VerticalAlignment="Center"
+                      IsEnabled="{Binding DeviceDiagnostics.IsConnected}"
+                      IsChecked="{Binding DeviceDiagnostics.HardwareEqEnabled, Mode=TwoWay}" />
+      </Grid>
+    </controls:CardContainer>
+
+  </Grid>
+</UserControl>

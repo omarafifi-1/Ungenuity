@@ -1,0 +1,145 @@
+using System.Collections.Specialized;
+using System.ComponentModel;
+using Avalonia;
+using Avalonia.Controls;
+using CommunityToolkit.Mvvm.Input;
+using Ungenuity.Presentation.Services;
+using Ungenuity.Presentation.ViewModels;
+
+namespace Ungenuity.App.Avalonia.Services;
+
+/// <summary>
+/// Wires Avalonia's native <see cref="TrayIcon"/> with the simplified 3-bar monochrome mark,
+/// Show/Hide toggle, live device status, quick profile switching, and Exit command.
+/// </summary>
+public sealed class AvaloniaTrayService : IDisposable
+{
+    private readonly Application _application;
+    private readonly MainViewModel _mainViewModel;
+    private readonly Window _mainWindow;
+    private readonly IPlatformShellService _platformShell;
+    private readonly TrayIcon _trayIcon;
+    private readonly NativeMenuItem _statusMenuItem;
+    private readonly NativeMenu _profilesSubmenu;
+    private bool _disposed;
+
+    public AvaloniaTrayService(
+        Application application,
+        MainViewModel mainViewModel,
+        Window mainWindow,
+        IPlatformShellService platformShell)
+    {
+        _application = application ?? throw new ArgumentNullException(nameof(application));
+        _mainViewModel = mainViewModel ?? throw new ArgumentNullException(nameof(mainViewModel));
+        _mainWindow = mainWindow ?? throw new ArgumentNullException(nameof(mainWindow));
+        _platformShell = platformShell ?? throw new ArgumentNullException(nameof(platformShell));
+
+        var showHideItem = new NativeMenuItem("Show / Hide Ungenuity")
+        {
+            Command = new RelayCommand(ToggleWindowVisibility),
+        };
+
+        _statusMenuItem = new NativeMenuItem(_mainViewModel.TrayToolTip)
+        {
+            IsEnabled = false,
+        };
+
+        _profilesSubmenu = new NativeMenu();
+        var profilesItem = new NativeMenuItem("Profiles")
+        {
+            Menu = _profilesSubmenu,
+        };
+
+        var exitItem = new NativeMenuItem("Exit")
+        {
+            Command = _mainViewModel.ExitApplicationCommand,
+        };
+
+        var menu = new NativeMenu();
+        menu.Items.Add(showHideItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(_statusMenuItem);
+        menu.Items.Add(profilesItem);
+        menu.Items.Add(new NativeMenuItemSeparator());
+        menu.Items.Add(exitItem);
+
+        _trayIcon = new TrayIcon
+        {
+            Icon = AvaloniaTrayIconFactory.CreateTrayIcon(_application),
+            ToolTipText = _mainViewModel.TrayToolTip,
+            Menu = menu,
+            IsVisible = true,
+        };
+        _trayIcon.Clicked += OnTrayIconClicked;
+
+        _mainViewModel.PropertyChanged += OnMainViewModelPropertyChanged;
+        _mainViewModel.TrayProfileItems.CollectionChanged += OnTrayProfilesCollectionChanged;
+        RebuildProfileMenuItems();
+
+        TrayIcon.SetIcons(_application, [_trayIcon]);
+    }
+
+    private void OnTrayIconClicked(object? sender, EventArgs e) => ToggleWindowVisibility();
+
+    private void ToggleWindowVisibility()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_mainWindow.IsVisible && _mainWindow.WindowState != WindowState.Minimized)
+        {
+            _mainWindow.Hide();
+            return;
+        }
+
+        _platformShell.RequestShowMainWindow();
+    }
+
+    private void OnMainViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (e.PropertyName is nameof(MainViewModel.TrayToolTip) or null)
+        {
+            _trayIcon.ToolTipText = _mainViewModel.TrayToolTip;
+            _statusMenuItem.Header = _mainViewModel.TrayToolTip;
+        }
+    }
+
+    private void OnTrayProfilesCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e) =>
+        RebuildProfileMenuItems();
+
+    private void RebuildProfileMenuItems()
+    {
+        _profilesSubmenu.Items.Clear();
+        foreach (ProfileMenuItemViewModel profile in _mainViewModel.TrayProfileItems)
+        {
+            _profilesSubmenu.Items.Add(new NativeMenuItem(profile.Name)
+            {
+                ToggleType = MenuItemToggleType.Radio,
+                IsChecked = profile.IsActive,
+                Command = profile.SelectCommand,
+            });
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _disposed = true;
+        _mainViewModel.PropertyChanged -= OnMainViewModelPropertyChanged;
+        _mainViewModel.TrayProfileItems.CollectionChanged -= OnTrayProfilesCollectionChanged;
+        _trayIcon.Clicked -= OnTrayIconClicked;
+        TrayIcon.SetIcons(_application, []);
+        _trayIcon.Dispose();
+    }
+}

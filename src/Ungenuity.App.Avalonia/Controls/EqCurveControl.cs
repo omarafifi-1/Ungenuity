@@ -29,6 +29,15 @@ public sealed class EqCurveControl : Control
     public static readonly StyledProperty<bool> IsBypassedProperty =
         AvaloniaProperty.Register<EqCurveControl, bool>(nameof(IsBypassed));
 
+    public static readonly StyledProperty<bool> ShowBypassOverlayPillProperty =
+        AvaloniaProperty.Register<EqCurveControl, bool>(nameof(ShowBypassOverlayPill), true);
+
+    public static readonly StyledProperty<bool> ShowFrequencyLabelsProperty =
+        AvaloniaProperty.Register<EqCurveControl, bool>(nameof(ShowFrequencyLabels), true);
+
+    public static readonly StyledProperty<bool> IsReadOnlyProperty =
+        AvaloniaProperty.Register<EqCurveControl, bool>(nameof(IsReadOnly));
+
     private readonly List<EqBandViewModel> _subscribedBands = [];
     private INotifyCollectionChanged? _subscribedCollection;
     private int _hoveredBandIndex = -1;
@@ -36,7 +45,13 @@ public sealed class EqCurveControl : Control
 
     static EqCurveControl()
     {
-        AffectsRender<EqCurveControl>(BandsProperty, IsBypassedProperty, IsEnabledProperty);
+        AffectsRender<EqCurveControl>(
+            BandsProperty,
+            IsBypassedProperty,
+            ShowBypassOverlayPillProperty,
+            ShowFrequencyLabelsProperty,
+            IsReadOnlyProperty,
+            IsEnabledProperty);
     }
 
     public IEnumerable<EqBandViewModel>? Bands
@@ -51,6 +66,24 @@ public sealed class EqCurveControl : Control
         set => SetValue(IsBypassedProperty, value);
     }
 
+    public bool ShowBypassOverlayPill
+    {
+        get => GetValue(ShowBypassOverlayPillProperty);
+        set => SetValue(ShowBypassOverlayPillProperty, value);
+    }
+
+    public bool ShowFrequencyLabels
+    {
+        get => GetValue(ShowFrequencyLabelsProperty);
+        set => SetValue(ShowFrequencyLabelsProperty, value);
+    }
+
+    public bool IsReadOnly
+    {
+        get => GetValue(IsReadOnlyProperty);
+        set => SetValue(IsReadOnlyProperty, value);
+    }
+
     protected override void OnPropertyChanged(AvaloniaPropertyChangedEventArgs change)
     {
         base.OnPropertyChanged(change);
@@ -58,6 +91,12 @@ public sealed class EqCurveControl : Control
         {
             RewireBandSubscriptions();
             InvalidateVisual();
+        }
+        else if (change.Property == IsReadOnlyProperty && change.GetNewValue<bool>())
+        {
+            _hoveredBandIndex = -1;
+            _draggingBandIndex = -1;
+            ClearValue(CursorProperty);
         }
     }
 
@@ -70,7 +109,7 @@ public sealed class EqCurveControl : Control
     protected override void OnPointerMoved(PointerEventArgs e)
     {
         base.OnPointerMoved(e);
-        if (!IsEnabled || IsBypassed || _subscribedBands.Count == 0)
+        if (IsReadOnly || !IsEnabled || IsBypassed || _subscribedBands.Count == 0)
         {
             return;
         }
@@ -92,6 +131,7 @@ public sealed class EqCurveControl : Control
         if (hit != _hoveredBandIndex)
         {
             _hoveredBandIndex = hit;
+            Cursor = hit >= 0 ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
             InvalidateVisual();
         }
     }
@@ -102,6 +142,10 @@ public sealed class EqCurveControl : Control
         if (_hoveredBandIndex != -1)
         {
             _hoveredBandIndex = -1;
+            if (_draggingBandIndex < 0)
+            {
+                Cursor = Cursor.Default;
+            }
             InvalidateVisual();
         }
     }
@@ -109,7 +153,7 @@ public sealed class EqCurveControl : Control
     protected override void OnPointerPressed(PointerPressedEventArgs e)
     {
         base.OnPointerPressed(e);
-        if (!IsEnabled || IsBypassed || _subscribedBands.Count == 0)
+        if (IsReadOnly || !IsEnabled || IsBypassed || _subscribedBands.Count == 0)
         {
             return;
         }
@@ -137,6 +181,7 @@ public sealed class EqCurveControl : Control
 
         _draggingBandIndex = hit;
         _hoveredBandIndex = hit;
+        Cursor = new Cursor(StandardCursorType.SizeNorthSouth);
         e.Pointer.Capture(this);
         InvalidateVisual();
         e.Handled = true;
@@ -145,9 +190,15 @@ public sealed class EqCurveControl : Control
     protected override void OnPointerReleased(PointerReleasedEventArgs e)
     {
         base.OnPointerReleased(e);
+        if (IsReadOnly)
+        {
+            return;
+        }
+
         if (_draggingBandIndex >= 0)
         {
             _draggingBandIndex = -1;
+            Cursor = _hoveredBandIndex >= 0 ? new Cursor(StandardCursorType.Hand) : Cursor.Default;
             e.Pointer.Capture(null);
             InvalidateVisual();
             e.Handled = true;
@@ -211,16 +262,19 @@ public sealed class EqCurveControl : Control
             double x = FreqToX(bands[i].FrequencyHz, plot);
             context.DrawLine(gridPen, new Point(x, plot.Top), new Point(x, plot.Bottom));
 
-            var freqText = new FormattedText(
-                bands[i].ShortFrequencyLabel,
-                CultureInfo.InvariantCulture,
-                FlowDirection.LeftToRight,
-                tickTypeface,
-                10.5,
-                axisTickBrush);
+            if (ShowFrequencyLabels)
+            {
+                var freqText = new FormattedText(
+                    bands[i].ShortFrequencyLabel,
+                    CultureInfo.InvariantCulture,
+                    FlowDirection.LeftToRight,
+                    tickTypeface,
+                    10.5,
+                    axisTickBrush);
 
-            double labelX = Math.Clamp(x - freqText.Width / 2.0, plot.Left, plot.Right - freqText.Width);
-            context.DrawText(freqText, new Point(labelX, plot.Bottom + 5.0));
+                double labelX = Math.Clamp(x - freqText.Width / 2.0, plot.Left, plot.Right - freqText.Width);
+                context.DrawText(freqText, new Point(labelX, plot.Bottom + 5.0));
+            }
         }
 
         // Compute plotted band points
@@ -249,7 +303,10 @@ public sealed class EqCurveControl : Control
                 context.DrawEllipse(wellBrush, new Pen(mutedLineBrush, 1.5), zeroPoints[i], 4.0, 4.0);
             }
 
-            DrawBypassPill(context, plot, monoFont);
+            if (ShowBypassOverlayPill)
+            {
+                DrawBypassPill(context, plot, monoFont);
+            }
             return;
         }
 
@@ -289,11 +346,11 @@ public sealed class EqCurveControl : Control
             context.DrawGeometry(null, new Pen(strokeGradient, 2.5, lineCap: PenLineCap.Round), strokeGeom);
         }
 
-        // 4. Draggable circular band nodes
+        // 4. Band nodes (interactive hover/drag in editor mode, compact static dots when read-only)
         for (int i = 0; i < activePoints.Length; i++)
         {
-            bool isFocused = i == _hoveredBandIndex || i == _draggingBandIndex;
-            double nodeRadius = isFocused ? 6.0 : 4.5;
+            bool isFocused = !IsReadOnly && (i == _hoveredBandIndex || i == _draggingBandIndex);
+            double nodeRadius = IsReadOnly ? 3.5 : (isFocused ? 6.0 : 4.5);
 
             if (isFocused)
             {
@@ -302,14 +359,14 @@ public sealed class EqCurveControl : Control
 
             context.DrawEllipse(
                 isFocused ? textPrimary : accentCyan,
-                new Pen(isFocused ? accentCyan : new SolidColorBrush(Color.Parse("#0C101A")), 2.0),
+                new Pen(isFocused ? accentCyan : new SolidColorBrush(Color.Parse("#0C101A")), IsReadOnly ? 1.5 : 2.0),
                 activePoints[i],
                 nodeRadius,
                 nodeRadius);
         }
 
         // 5. Tooltip readout badge for hovered or dragged node
-        int activeNode = _draggingBandIndex >= 0 ? _draggingBandIndex : _hoveredBandIndex;
+        int activeNode = IsReadOnly ? -1 : (_draggingBandIndex >= 0 ? _draggingBandIndex : _hoveredBandIndex);
         if (activeNode >= 0 && activeNode < bands.Count)
         {
             EqBandViewModel band = bands[activeNode];
@@ -461,7 +518,7 @@ public sealed class EqCurveControl : Control
         const double leftMargin = 36.0;
         const double rightMargin = 14.0;
         const double topMargin = 12.0;
-        const double bottomMargin = 26.0;
+        double bottomMargin = ShowFrequencyLabels ? 26.0 : 12.0;
         return new Rect(
             leftMargin,
             topMargin,

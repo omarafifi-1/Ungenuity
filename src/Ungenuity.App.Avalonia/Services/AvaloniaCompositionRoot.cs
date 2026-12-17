@@ -86,7 +86,10 @@ public static class AvaloniaCompositionRoot
             sp.GetRequiredService<MicrophoneViewModel>(),
             sp.GetRequiredService<DeviceDiagnosticsViewModel>(),
             driverDiscovery: sp.GetRequiredService<IHeadsetDriverDiscovery>(),
-            platformShell: sp.GetRequiredService<IPlatformShellService>()));
+            platformShell: sp.GetRequiredService<IPlatformShellService>())
+        {
+            MicrophoneTabIndex = 2,
+        });
         services.AddSingleton(sp => new MainWindow(sp.GetRequiredService<MainViewModel>()));
 
         return services.BuildServiceProvider();

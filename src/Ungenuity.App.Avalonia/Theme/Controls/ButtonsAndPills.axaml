@@ -67,10 +67,48 @@
       <Setter Property="BorderBrush" Value="Transparent" />
     </Style>
 
+    <Style Selector="^.window-caption.close:pointerover">
+      <Setter Property="Background" Value="{DynamicResource WindowCloseHover}" />
+      <Setter Property="Foreground" Value="{DynamicResource StatusDanger}" />
+    </Style>
+
+    <!-- Compact square icon button for header toolbars -->
+    <Style Selector="^.icon-button">
+      <Setter Property="Width" Value="34" />
+      <Setter Property="Height" Value="34" />
+      <Setter Property="MinHeight" Value="34" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
+    </Style>
+    <Style Selector="^.icon-button:pointerover">
+      <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtleHover}" />
+    </Style>
+
+    <!-- Micro stepper button (- / +) for compact preamp trim -->
+    <Style Selector="^.micro-stepper">
+      <Setter Property="Width" Value="22" />
+      <Setter Property="Height" Value="22" />
+      <Setter Property="MinHeight" Value="22" />
+      <Setter Property="Padding" Value="0" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontFamily" Value="{DynamicResource FontMono}" />
+      <Setter Property="FontSize" Value="12" />
+      <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <!-- Compact action button for tight horizontal toolbars/bars -->
     <Style Selector="^.compact">
       <Setter Property="Padding" Value="10,6" />
       <Setter Property="MinHeight" Value="34" />
+    </Style>
+
+    <!-- Quick profile chip pill -->
+    <Style Selector="^.chip">
+      <Setter Property="Padding" Value="12,5" />
+      <Setter Property="MinHeight" Value="30" />
+      <Setter Property="CornerRadius" Value="{DynamicResource RadiusControl}" />
+      <Setter Property="FontSize" Value="{DynamicResource FontSizeCaption}" />
     </Style>
 
     <!-- Tall primary hit target (>= 46px) -->
@@ -137,6 +175,26 @@
       <Setter Property="Foreground" Value="{DynamicResource TextPrimary}" />
       <Setter Property="FontWeight" Value="SemiBold" />
     </Style>
+
+    <!-- Subtle Card Header Navigation Link (Configure -> / Edit ->) -->
+    <Style Selector="^.card-nav-link">
+      <Setter Property="Background" Value="Transparent" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="BorderThickness" Value="0" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}" />
+      <Setter Property="Padding" Value="7,2" />
+      <Setter Property="MinHeight" Value="24" />
+      <Setter Property="CornerRadius" Value="5" />
+      <Setter Property="FontSize" Value="11.5" />
+      <Setter Property="FontWeight" Value="Medium" />
+      <Setter Property="Opacity" Value="0.88" />
+    </Style>
+    <Style Selector="^.card-nav-link:pointerover, ^.card-nav-link.hover-preview">
+      <Setter Property="Background" Value="{DynamicResource AccentPrimaryTint}" />
+      <Setter Property="BorderBrush" Value="Transparent" />
+      <Setter Property="Foreground" Value="{DynamicResource AccentPrimary}" />
+      <Setter Property="Opacity" Value="1.0" />
+    </Style>
   </ControlTheme>
 
   <!-- Status Pill ControlTheme (999px radius) -->
@@ -166,6 +224,17 @@
                      Fill="{TemplateBinding Foreground}"
                      IsVisible="{TemplateBinding ShowDot}"
                      VerticalAlignment="Center" />
+            <Path Name="PART_Icon"
+                  Width="13"
+                  Height="13"
+                  Stretch="Uniform"
+                  Stroke="{TemplateBinding Foreground}"
+                  StrokeThickness="1.7"
+                  StrokeLineCap="Round"
+                  StrokeJoin="Round"
+                  Data="{TemplateBinding IconData}"
+                  IsVisible="{TemplateBinding IconData, Converter={x:Static ObjectConverters.IsNotNull}}"
+                  VerticalAlignment="Center" />
             <ContentPresenter Content="{TemplateBinding Content}"
                               ContentTemplate="{TemplateBinding ContentTemplate}"
                               TextElement.Foreground="{TemplateBinding Foreground}"
@@ -179,6 +248,10 @@
       <Setter Property="Padding" Value="8,4" />
     </Style>
 
+    <Style Selector="^:has-icon /template/ Ellipse#PART_Dot">
+      <Setter Property="IsVisible" Value="False" />
+    </Style>
+
     <Style Selector="^:success">
       <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
@@ -187,6 +260,10 @@
 
     <Style Selector="^:success /template/ Ellipse#PART_Dot">
       <Setter Property="Fill" Value="{DynamicResource StatusSuccess}" />
+    </Style>
+
+    <Style Selector="^:success /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource StatusSuccess}" />
     </Style>
 
     <Style Selector="^:info">
@@ -199,6 +276,10 @@
       <Setter Property="Fill" Value="{DynamicResource AccentPrimary}" />
     </Style>
 
+    <Style Selector="^:info /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource AccentPrimary}" />
+    </Style>
+
     <Style Selector="^:warning">
       <Setter Property="Background" Value="{DynamicResource StatusWarningTint}" />
       <Setter Property="BorderBrush" Value="{DynamicResource StatusWarningBorder}" />
@@ -209,6 +290,10 @@
       <Setter Property="Fill" Value="{DynamicResource StatusWarning}" />
     </Style>
 
+    <Style Selector="^:warning /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource StatusWarning}" />
+    </Style>
+
     <Style Selector="^:muted">
       <Setter Property="Background" Value="{DynamicResource BgCardElevated}" />
       <Setter Property="BorderBrush" Value="{DynamicResource BorderSubtle}" />
@@ -217,6 +302,10 @@
 
     <Style Selector="^:muted /template/ Ellipse#PART_Dot">
       <Setter Property="Fill" Value="{DynamicResource TextMuted}" />
+    </Style>
+
+    <Style Selector="^:muted /template/ Path#PART_Icon">
+      <Setter Property="Stroke" Value="{DynamicResource TextMuted}" />
     </Style>
   </ControlTheme>
 

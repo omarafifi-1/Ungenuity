@@ -55,6 +55,10 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
 
     public bool IsConnected => Volatile.Read(ref _isConnected);
 
+    public ushort? VendorId => Cloud3WiredPacketBuilder.VendorId;
+
+    public ushort? ProductId => Cloud3WiredPacketBuilder.ProductId;
+
     public event EventHandler<bool>? ConnectionChanged;
 
     public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;

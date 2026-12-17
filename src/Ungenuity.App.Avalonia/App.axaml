@@ -1,5 +1,6 @@
 <Application xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:conv="using:Ungenuity.App.Avalonia.Converters"
              x:Class="Ungenuity.App.Avalonia.App"
              RequestedThemeVariant="Dark">
 
@@ -10,12 +11,26 @@
         <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/BrandAssets.axaml" />
         <ResourceInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/ControlThemes.axaml" />
       </ResourceDictionary.MergedDictionaries>
+
+      <conv:IntEqualsConverter x:Key="IntEqualsConverter" />
+      <conv:EqStatusKindToToneConverter x:Key="EqStatusKindToToneConverter" />
+      <conv:BatteryStateToToneConverter x:Key="BatteryStateToToneConverter" />
+      <conv:BatteryIconConverter x:Key="BatteryIconConverter" />
+      <conv:ConnectionStateToBrushConverter x:Key="ConnectionStateToBrushConverter" />
+      <conv:BoolToOpacityConverter x:Key="BoolToOpacityConverter" />
+      <conv:BoolToMicMuteToneConverter x:Key="BoolToMicMuteToneConverter" />
+      <conv:BoolToMicMuteLabelConverter x:Key="BoolToMicMuteLabelConverter" />
+      <conv:SpatialModeToIconConverter x:Key="SpatialModeToIconConverter" />
+      <conv:BoolToStatusToneConverter x:Key="BoolToPrereqToneConverter" TrueTone="Success" FalseTone="Warning" />
+      <conv:BoolToStatusToneConverter x:Key="BoolToActiveToneConverter" TrueTone="Info" FalseTone="Muted" />
+      <conv:BoolToStatusToneConverter x:Key="BoolToEnabledToneConverter" TrueTone="Success" FalseTone="Muted" />
     </ResourceDictionary>
   </Application.Resources>
 
   <Application.Styles>
     <FluentTheme />
     <StyleInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/Typography.axaml" />
+    <StyleInclude Source="avares://Ungenuity.App.Avalonia/Theme/Controls/InputsAndMenus.axaml" />
   </Application.Styles>
 
 </Application>

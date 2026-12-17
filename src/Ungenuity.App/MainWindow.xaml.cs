@@ -16,6 +16,7 @@ public partial class MainWindow : FluentWindow
     public MainWindow(MainViewModel viewModel, IServiceProvider serviceProvider)
     {
         _viewModel = viewModel ?? throw new ArgumentNullException(nameof(viewModel));
+        _viewModel.MicrophoneTabIndex = 1;
         _serviceProvider = serviceProvider ?? throw new ArgumentNullException(nameof(serviceProvider));
 
         DataContext = _viewModel;
