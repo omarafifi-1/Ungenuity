@@ -1,7 +1,7 @@
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class ProfileMenuItemViewModel : ObservableObject
 {

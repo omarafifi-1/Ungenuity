@@ -1,12 +1,12 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
-using Ungenuity.App.Services;
-using Ungenuity.Core.Interfaces;
-using Ungenuity.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
+using Ungenuity.Presentation.Services;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 {
@@ -14,7 +14,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
     private readonly IAudioEndpointService _audioEndpointService;
     private readonly IProfileApplierService _profileApplier;
-    private readonly IDispatcherService _dispatcher;
+    private readonly IUiDispatcher _dispatcher;
     private readonly IPeakMeterTimer _peakMeterTimer;
     private readonly TimeSpan _dspDebounceDelay;
     private readonly Lock _debounceGate = new();
@@ -29,7 +29,7 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     public MicrophoneViewModel(
         IAudioEndpointService audioEndpointService,
         IProfileApplierService profileApplier,
-        IDispatcherService dispatcher,
+        IUiDispatcher dispatcher,
         IPeakMeterTimer peakMeterTimer,
         TimeSpan? dspDebounceDelay = null)
     {

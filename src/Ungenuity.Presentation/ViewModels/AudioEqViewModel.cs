@@ -1,13 +1,12 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using Ungenuity.App.Services;
-using Ungenuity.Core.Interfaces;
-using Ungenuity.Core.Models;
-using Ungenuity.Presentation.ViewModels;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ungenuity.Core.Interfaces;
+using Ungenuity.Core.Models;
+using Ungenuity.Presentation.Services;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 {
@@ -15,7 +14,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 
     private readonly IAudioEndpointService _audioEndpointService;
     private readonly IProfileApplierService _profileApplier;
-    private readonly IDispatcherService _dispatcher;
+    private readonly IUiDispatcher _dispatcher;
     private readonly TimeSpan _eqDebounceDelay;
     private readonly Lock _debounceGate = new();
 
@@ -28,7 +27,7 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
     public AudioEqViewModel(
         IAudioEndpointService audioEndpointService,
         IProfileApplierService profileApplier,
-        IDispatcherService dispatcher,
+        IUiDispatcher dispatcher,
         TimeSpan? eqDebounceDelay = null)
     {
         _audioEndpointService = audioEndpointService ?? throw new ArgumentNullException(nameof(audioEndpointService));

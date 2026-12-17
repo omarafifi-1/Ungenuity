@@ -2,8 +2,8 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Threading;
 using Ungenuity.App.Services;
-using Ungenuity.App.ViewModels;
 using Ungenuity.App.Views.Pages;
+using Ungenuity.Presentation.ViewModels;
 using Wpf.Ui.Controls;
 
 namespace Ungenuity.App;

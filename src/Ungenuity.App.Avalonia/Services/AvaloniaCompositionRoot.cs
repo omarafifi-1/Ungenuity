@@ -1,0 +1,149 @@
+using Avalonia.Controls;
+using Microsoft.Extensions.DependencyInjection;
+using Ungenuity.App.Avalonia.Services.Fallback;
+using Ungenuity.Core.Interfaces;
+using Ungenuity.Hardware.Hid.Diagnostics;
+using Ungenuity.Hardware.Hid.Drivers;
+using Ungenuity.Hardware.Hid.Protocols;
+using Ungenuity.Hardware.Hid.Registry;
+using Ungenuity.Presentation.Services;
+using Ungenuity.Presentation.ViewModels;
+#if WINDOWS
+using Ungenuity.Audio.Windows.Diagnostics;
+using Ungenuity.Audio.Windows.Dsp;
+using Ungenuity.Audio.Windows.Endpoints;
+using Ungenuity.Audio.Windows.Profiles;
+using Ungenuity.Audio.Windows.Spatial;
+#endif
+
+namespace Ungenuity.App.Avalonia.Services;
+
+public static class AvaloniaCompositionRoot
+{
+    public static ServiceProvider BuildServiceProvider(
+        bool hidTraceEnabled = false,
+        Func<TopLevel?>? topLevelProvider = null,
+        Action? requestShowWindow = null,
+        Action? requestExitApplication = null,
+        bool forceFallbackPlatform = false,
+        string? fallbackProfileStorePath = null)
+    {
+        var services = new ServiceCollection();
+        Func<TopLevel?> resolvedTopLevelProvider = topLevelProvider ?? (static () => null);
+
+#if WINDOWS
+        bool useWindowsLiveServices = !forceFallbackPlatform && OperatingSystem.IsWindows();
+#else
+        bool useWindowsLiveServices = false;
+        _ = forceFallbackPlatform;
+#endif
+
+        services.AddSingleton<IHidTraceLogger>(_ => new FileHidTraceLogger(enabled: hidTraceEnabled));
+
+#if WINDOWS
+        if (useWindowsLiveServices)
+        {
+            RegisterWindowsLiveServices(services);
+        }
+        else
+        {
+            RegisterFallbackPlatformServices(services, allowHidDiscovery: !forceFallbackPlatform, fallbackProfileStorePath);
+        }
+#else
+        RegisterFallbackPlatformServices(services, allowHidDiscovery: !forceFallbackPlatform, fallbackProfileStorePath);
+#endif
+
+        // Platform-agnostic Avalonia UI adapters & shared Presentation services/ViewModels
+        services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
+        services.AddSingleton<IPeakMeterTimer, AvaloniaPeakMeterTimer>();
+        services.AddSingleton<IFileDialogService>(_ => new AvaloniaFileDialogService(resolvedTopLevelProvider));
+        services.AddSingleton<IPlatformShellService>(_ => new AvaloniaPlatformShellService(
+            resolvedTopLevelProvider,
+            requestShowWindow,
+            requestExitApplication,
+            enableWindowsStartup: useWindowsLiveServices));
+        services.AddSingleton<IProfileApplierService, ProfileApplierService>();
+
+        services.AddSingleton<AudioEqViewModel>();
+        services.AddSingleton<SpatialAudioViewModel>();
+        services.AddSingleton<MicrophoneViewModel>();
+        services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
+            sp.GetRequiredService<IAudioPrerequisitesChecker>(),
+            sp.GetRequiredService<IDspConfigWriter>(),
+            sp.GetRequiredService<IPlatformShellService>(),
+            sp.GetRequiredService<IProfileApplierService>(),
+            sp.GetRequiredService<IUiDispatcher>(),
+            fileDialogService: sp.GetRequiredService<IFileDialogService>(),
+            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>()));
+        services.AddSingleton(sp => new MainViewModel(
+            sp.GetRequiredService<IHeadsetDriver>(),
+            sp.GetRequiredService<IProfileStore>(),
+            sp.GetRequiredService<IAudioEndpointService>(),
+            sp.GetRequiredService<IProfileApplierService>(),
+            sp.GetRequiredService<IUiDispatcher>(),
+            sp.GetRequiredService<AudioEqViewModel>(),
+            sp.GetRequiredService<SpatialAudioViewModel>(),
+            sp.GetRequiredService<MicrophoneViewModel>(),
+            sp.GetRequiredService<DeviceDiagnosticsViewModel>(),
+            driverDiscovery: sp.GetRequiredService<IHeadsetDriverDiscovery>(),
+            platformShell: sp.GetRequiredService<IPlatformShellService>()));
+        services.AddSingleton(sp => new MainWindow(sp.GetRequiredService<MainViewModel>()));
+
+        return services.BuildServiceProvider();
+    }
+
+#if WINDOWS
+    private static void RegisterWindowsLiveServices(IServiceCollection services)
+    {
+        services.AddSingleton<Cloud3WiredDriver>();
+        services.AddSingleton(sp =>
+        {
+            var registry = HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>());
+            registry.Register(
+                Cloud3WiredPacketBuilder.VendorId,
+                Cloud3WiredPacketBuilder.ProductId,
+                Cloud3WiredDriver.DefaultDisplayName,
+                Cloud3WiredDriver.SupportedCapabilities,
+                () => sp.GetRequiredService<Cloud3WiredDriver>(),
+                priority: 0);
+            return registry;
+        });
+        services.AddSingleton<IHeadsetDriver>(sp =>
+            sp.GetRequiredService<HeadsetDriverRegistry>()
+                .CreateDriver(Cloud3WiredPacketBuilder.VendorId, Cloud3WiredPacketBuilder.ProductId));
+        services.AddSingleton<IHeadsetDriverDiscovery>(sp =>
+            new SafeHeadsetDriverDiscovery(sp.GetRequiredService<HeadsetDriverRegistry>()));
+
+        services.AddSingleton<EqualizerApoConfigWriter>();
+        services.AddSingleton<IDspConfigWriter>(sp => sp.GetRequiredService<EqualizerApoConfigWriter>());
+        services.AddSingleton<IProcessRunner, ProcessRunner>();
+        services.AddSingleton<SpatialAudioService>(sp => new SpatialAudioService(sp.GetRequiredService<IProcessRunner>()));
+        services.AddSingleton<ISpatialAudioService>(sp => sp.GetRequiredService<SpatialAudioService>());
+        services.AddSingleton<AudioPrerequisitesChecker>(sp => new AudioPrerequisitesChecker(
+            sp.GetRequiredService<EqualizerApoConfigWriter>(),
+            sp.GetRequiredService<SpatialAudioService>()));
+        services.AddSingleton<IAudioPrerequisitesChecker>(sp => sp.GetRequiredService<AudioPrerequisitesChecker>());
+        services.AddSingleton<WindowsAudioEndpointService>();
+        services.AddSingleton<IAudioEndpointService>(sp => sp.GetRequiredService<WindowsAudioEndpointService>());
+        services.AddSingleton<JsonProfileStore>();
+        services.AddSingleton<IProfileStore>(sp => sp.GetRequiredService<JsonProfileStore>());
+    }
+#endif
+
+    private static void RegisterFallbackPlatformServices(
+        IServiceCollection services,
+        bool allowHidDiscovery,
+        string? fallbackProfileStorePath)
+    {
+        services.AddSingleton<IHeadsetDriver, DisconnectedHeadsetDriver>();
+        services.AddSingleton<IHeadsetDriverDiscovery>(sp => allowHidDiscovery
+            ? new SafeHeadsetDriverDiscovery(HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>()))
+            : new SafeHeadsetDriverDiscovery(inner: null));
+
+        services.AddSingleton<IDspConfigWriter, NoOpDspConfigWriter>();
+        services.AddSingleton<ISpatialAudioService, NoOpSpatialAudioService>();
+        services.AddSingleton<IAudioPrerequisitesChecker, NoOpAudioPrerequisitesChecker>();
+        services.AddSingleton<IAudioEndpointService, NoOpAudioEndpointService>();
+        services.AddSingleton<IProfileStore>(_ => new FallbackJsonProfileStore(fallbackProfileStorePath));
+    }
+}

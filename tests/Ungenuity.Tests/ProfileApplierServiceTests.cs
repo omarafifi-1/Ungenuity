@@ -1,4 +1,3 @@
-using Ungenuity.App.Services;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;

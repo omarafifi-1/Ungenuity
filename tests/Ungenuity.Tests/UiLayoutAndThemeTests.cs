@@ -2,13 +2,13 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
 using Ungenuity.App;
-using Ungenuity.App.Services;
-using Ungenuity.App.ViewModels;
 using Ungenuity.App.Views.Pages;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
+using Ungenuity.Presentation.Services;
+using Ungenuity.Presentation.ViewModels;
 using Wpf.Ui.Controls;
 using Wpf.Ui.Markup;
 
@@ -447,7 +447,7 @@ public sealed class UiLayoutAndThemeTests
             pages.TryGetValue(serviceType, out UserControl? page) ? page : null;
     }
 
-    private sealed class StubDispatcherService : IDispatcherService
+    private sealed class StubDispatcherService : IUiDispatcher
     {
         public void Invoke(Action action) => action();
         public Task InvokeAsync(Action action) { action(); return Task.CompletedTask; }
@@ -466,13 +466,15 @@ public sealed class UiLayoutAndThemeTests
 
     private sealed class StubFileDialogService : IFileDialogService
     {
-        public string? PickWavFile(string? initialDirectory = null) => null;
+        public Task<string?> PickWavFileAsync(string? initialDirectory = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
     }
 
-    private sealed class StubStartupService : IWindowsStartupService
+    private sealed class StubStartupService : IPlatformShellService
     {
-        public bool IsEnabled() => false;
-        public void SetEnabled(bool enabled) { }
+        public bool SupportsLaunchOnStartup => false;
+        public bool IsLaunchOnStartupEnabled() => false;
+        public void SetLaunchOnStartupEnabled(bool enabled) { }
     }
 
     private sealed class StubPrerequisitesChecker : IAudioPrerequisitesChecker

@@ -1,16 +1,14 @@
 using System.Collections.ObjectModel;
 using System.Globalization;
-using System.IO;
 using System.Security;
-using Ungenuity.App.Services;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 using Ungenuity.Presentation.Services;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisposable
 {
@@ -18,9 +16,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     private readonly IAudioPrerequisitesChecker _prerequisitesChecker;
     private readonly IDspConfigWriter _dspConfigWriter;
-    private readonly IWindowsStartupService _startupService;
+    private readonly IPlatformShellService _platformShellService;
     private readonly IProfileApplierService _profileApplier;
-    private readonly IDispatcherService _dispatcher;
+    private readonly IUiDispatcher _dispatcher;
     private readonly IFileDialogService? _fileDialogService;
     private readonly IHidTraceLogger? _hidTraceLogger;
     private readonly TimeSpan _sidetoneDebounceDelay;
@@ -37,16 +35,16 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public DeviceDiagnosticsViewModel(
         IAudioPrerequisitesChecker prerequisitesChecker,
         IDspConfigWriter dspConfigWriter,
-        IWindowsStartupService startupService,
+        IPlatformShellService platformShellService,
         IProfileApplierService profileApplier,
-        IDispatcherService dispatcher,
+        IUiDispatcher dispatcher,
         TimeSpan? sidetoneDebounceDelay = null,
         IFileDialogService? fileDialogService = null,
         IHidTraceLogger? hidTraceLogger = null)
     {
         _prerequisitesChecker = prerequisitesChecker ?? throw new ArgumentNullException(nameof(prerequisitesChecker));
         _dspConfigWriter = dspConfigWriter ?? throw new ArgumentNullException(nameof(dspConfigWriter));
-        _startupService = startupService ?? throw new ArgumentNullException(nameof(startupService));
+        _platformShellService = platformShellService ?? throw new ArgumentNullException(nameof(platformShellService));
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _fileDialogService = fileDialogService;
@@ -61,7 +59,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _suppressStartupWrites = true;
         try
         {
-            LaunchOnWindowsStartup = _startupService.IsEnabled();
+            LaunchOnWindowsStartup = _platformShellService.IsLaunchOnStartupEnabled();
         }
         finally
         {
@@ -78,6 +76,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public Func<Task>? HardwareEqStateAppliedCallback { get; set; }
 
     public bool HasExplicitHardwareEqSelection { get; private set; }
+
+    public bool SupportsLaunchOnStartup => _platformShellService.SupportsLaunchOnStartup;
 
     public string HidTraceLogPathDisplay => _hidTraceLogger?.LogFilePath ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -453,7 +453,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     }
 
     [RelayCommand]
-    private void BrowseSoundVolumeView()
+    private Task CopyHidTraceLogPathAsync() =>
+        _platformShellService.CopyTextToClipboardAsync(HidTraceLogPathDisplay);
+
+    [RelayCommand]
+    private async Task BrowseSoundVolumeViewAsync()
     {
         if (_fileDialogService is null)
         {
@@ -464,7 +468,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             ? Path.GetDirectoryName(SoundVolumeViewPathDisplay)
             : null;
 
-        string? selectedPath = _fileDialogService.PickExecutableFile("SoundVolumeView.exe", initialDir);
+        string? selectedPath = await _fileDialogService
+            .PickExecutableFileAsync("SoundVolumeView.exe", initialDir)
+            .ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(selectedPath) || !File.Exists(selectedPath))
         {
             return;
@@ -484,18 +490,21 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                 File.Copy(selectedPath, targetPath, overwrite: true);
             }
 
-            RefreshDiagnostics();
-            StatusReporter?.Invoke(
-                "SoundVolumeView Configured",
-                $"Installed SoundVolumeView.exe to '{targetPath}'.",
-                false);
+            await _dispatcher.InvokeAsync(() =>
+            {
+                RefreshDiagnostics();
+                StatusReporter?.Invoke(
+                    "SoundVolumeView Configured",
+                    $"Installed SoundVolumeView.exe to '{targetPath}'.",
+                    false);
+            }).ConfigureAwait(false);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            StatusReporter?.Invoke(
+            await _dispatcher.InvokeAsync(() => StatusReporter?.Invoke(
                 "SoundVolumeView Error",
                 $"Unable to copy SoundVolumeView.exe: {ex.Message}",
-                true);
+                true)).ConfigureAwait(false);
         }
     }
 
@@ -632,7 +641,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
         try
         {
-            _startupService.SetEnabled(value);
+            _platformShellService.SetLaunchOnStartupEnabled(value);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
         {

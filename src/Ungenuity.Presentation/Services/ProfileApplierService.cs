@@ -1,10 +1,8 @@
-using System.IO;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
-using Ungenuity.Presentation.Services;
 
-namespace Ungenuity.App.Services;
+namespace Ungenuity.Presentation.Services;
 
 public sealed class ProfileApplierService : IProfileApplierService
 {

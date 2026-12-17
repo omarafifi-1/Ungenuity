@@ -1,4 +1,4 @@
-namespace Ungenuity.App.Services;
+namespace Ungenuity.Presentation.Services;
 
 public interface IPeakMeterTimer : IDisposable
 {

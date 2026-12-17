@@ -1,17 +1,13 @@
 using System.Collections.ObjectModel;
 using System.ComponentModel;
-using System.IO;
-using Ungenuity.App.Services;
-using Ungenuity.Audio.Windows.Profiles;
+using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using Ungenuity.Core.Capabilities;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 using Ungenuity.Presentation.Services;
-using Ungenuity.Presentation.ViewModels;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class MainViewModel : ObservableObject, IDisposable
 {
@@ -21,9 +17,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IProfileStore _profileStore;
     private readonly IAudioEndpointService _audioEndpointService;
     private readonly IProfileApplierService _profileApplier;
-    private readonly IDispatcherService _dispatcher;
+    private readonly IUiDispatcher _dispatcher;
     private readonly Func<IReadOnlyList<UserProfile>> _defaultProfilesFactory;
     private readonly IHeadsetDriverDiscovery? _driverDiscovery;
+    private readonly IPlatformShellService? _platformShell;
     private readonly Lock _driverStateGate = new();
 
     private IHeadsetDriver _activeDriver;
@@ -63,13 +60,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         IProfileStore profileStore,
         IAudioEndpointService audioEndpointService,
         IProfileApplierService profileApplier,
-        IDispatcherService dispatcher,
+        IUiDispatcher dispatcher,
         AudioEqViewModel audioEq,
         SpatialAudioViewModel spatialAudio,
         MicrophoneViewModel microphone,
         DeviceDiagnosticsViewModel deviceDiagnostics,
         Func<IReadOnlyList<UserProfile>>? defaultProfilesFactory = null,
-        IHeadsetDriverDiscovery? driverDiscovery = null)
+        IHeadsetDriverDiscovery? driverDiscovery = null,
+        IPlatformShellService? platformShell = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
         _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
@@ -80,8 +78,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SpatialAudio = spatialAudio ?? throw new ArgumentNullException(nameof(spatialAudio));
         Microphone = microphone ?? throw new ArgumentNullException(nameof(microphone));
         DeviceDiagnostics = deviceDiagnostics ?? throw new ArgumentNullException(nameof(deviceDiagnostics));
-        _defaultProfilesFactory = defaultProfilesFactory ?? JsonProfileStore.CreateDefaultProfiles;
+        _defaultProfilesFactory = defaultProfilesFactory ?? UserProfile.CreateDefaultProfiles;
         _driverDiscovery = driverDiscovery;
+        _platformShell = platformShell;
         _lastObservedConnectionState = _activeDriver.ConnectionState;
 
         Profiles = [];
@@ -171,9 +170,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             connectCts.CancelAfter(DriverConnectTimeout);
             await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
         }
-        catch (IOException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
-            // Headset may be unplugged at launch; watcher remains armed or reconnects on endpoint change.
+            // Headset may be unplugged at launch or HID access unavailable on host; watcher remains armed or falls back.
         }
         catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
         {
@@ -521,10 +520,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     }
 
     [RelayCommand]
-    private void ShowWindow() => RequestShowWindow?.Invoke(this, EventArgs.Empty);
+    private void ShowWindow()
+    {
+        RequestShowWindow?.Invoke(this, EventArgs.Empty);
+        _platformShell?.RequestShowMainWindow();
+    }
 
     [RelayCommand]
-    private void ExitApplication() => RequestExitApplication?.Invoke(this, EventArgs.Empty);
+    private void ExitApplication()
+    {
+        RequestExitApplication?.Invoke(this, EventArgs.Empty);
+        _platformShell?.RequestExitApplication();
+    }
 
     public async Task SelectProfileByIdAsync(string profileId)
     {
@@ -750,7 +757,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 await ApplyCurrentProfileSnapshotOnReconnectAsync().ConfigureAwait(false);
             }
         }
-        catch (IOException ex)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
         {
             _dispatcher.Invoke(() =>
             {
@@ -958,7 +965,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                         using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
                         await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
                     }
-                    catch (Exception ex) when (ex is IOException or OperationCanceledException)
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or OperationCanceledException)
                     {
                         // Ignore when unrelated endpoints change while headset remains unplugged or busy.
                     }

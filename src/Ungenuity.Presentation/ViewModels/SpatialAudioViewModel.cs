@@ -1,9 +1,9 @@
-using Ungenuity.App.Services;
-using Ungenuity.Core.Models;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
+using Ungenuity.Core.Models;
+using Ungenuity.Presentation.Services;
 
-namespace Ungenuity.App.ViewModels;
+namespace Ungenuity.Presentation.ViewModels;
 
 public sealed partial class SpatialAudioViewModel : ObservableObject
 {
@@ -104,10 +104,10 @@ public sealed partial class SpatialAudioViewModel : ObservableObject
     private async Task BrowseHeSuViWavAsync()
     {
         string? initialDir = !string.IsNullOrWhiteSpace(HeSuViWavPath)
-            ? System.IO.Path.GetDirectoryName(HeSuViWavPath)
+            ? Path.GetDirectoryName(HeSuViWavPath)
             : null;
 
-        string? selected = _fileDialogService.PickWavFile(initialDir);
+        string? selected = await _fileDialogService.PickWavFileAsync(initialDir).ConfigureAwait(false);
         if (string.IsNullOrWhiteSpace(selected))
         {
             return;

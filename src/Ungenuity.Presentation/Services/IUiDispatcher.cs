@@ -1,6 +1,6 @@
-namespace Ungenuity.App.Services;
+namespace Ungenuity.Presentation.Services;
 
-public interface IDispatcherService
+public interface IUiDispatcher
 {
     void Invoke(Action action);
 

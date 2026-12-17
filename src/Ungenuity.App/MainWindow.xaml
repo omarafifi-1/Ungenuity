@@ -5,7 +5,7 @@
                  xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
                  xmlns:ui="http://schemas.lepo.co/wpfui/2022/xaml"
                  xmlns:pages="clr-namespace:Ungenuity.App.Views.Pages"
-                 xmlns:vm="clr-namespace:Ungenuity.App.ViewModels"
+                 xmlns:vm="clr-namespace:Ungenuity.Presentation.ViewModels;assembly=Ungenuity.Presentation"
                  mc:Ignorable="d"
                  d:DataContext="{d:DesignInstance Type=vm:MainViewModel}"
                  Title="Ungenuity"

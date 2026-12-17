@@ -1,5 +1,4 @@
 using Ungenuity.App.Services;
-using Ungenuity.App.ViewModels;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Core.Capabilities;
@@ -879,7 +878,7 @@ public sealed class MainViewModelTests
         public void Dispose() => MainViewModel.Dispose();
     }
 
-    private sealed class InlineDispatcherService : IDispatcherService
+    private sealed class InlineDispatcherService : IUiDispatcher
     {
         public void Invoke(Action action) => action();
 
@@ -902,14 +901,16 @@ public sealed class MainViewModelTests
 
     private sealed class MockFileDialogService : IFileDialogService
     {
-        public string? PickWavFile(string? initialDirectory = null) => null;
+        public Task<string?> PickWavFileAsync(string? initialDirectory = null, CancellationToken cancellationToken = default) =>
+            Task.FromResult<string?>(null);
     }
 
-    private sealed class MockStartupService : IWindowsStartupService
+    private sealed class MockStartupService : IPlatformShellService
     {
         private bool _enabled;
-        public bool IsEnabled() => _enabled;
-        public void SetEnabled(bool enabled) => _enabled = enabled;
+        public bool SupportsLaunchOnStartup => true;
+        public bool IsLaunchOnStartupEnabled() => _enabled;
+        public void SetLaunchOnStartupEnabled(bool enabled) => _enabled = enabled;
     }
 
     private sealed class MockPrerequisitesChecker : IAudioPrerequisitesChecker

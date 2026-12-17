@@ -1,5 +1,5 @@
 using System.Windows.Controls;
-using Ungenuity.App.ViewModels;
+using Ungenuity.Presentation.ViewModels;
 
 namespace Ungenuity.App.Views.Pages;
 

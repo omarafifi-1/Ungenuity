@@ -5,7 +5,7 @@ using Microsoft.Win32;
 
 namespace Ungenuity.App.Services;
 
-public sealed class WindowsStartupService : IWindowsStartupService
+public sealed class WindowsStartupService
 {
     public const string RunRegistrySubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
     public const string ValueName = "Ungenuity";

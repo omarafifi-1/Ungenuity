@@ -3,8 +3,9 @@ using System.Drawing;
 using System.Windows;
 using System.Windows.Threading;
 using Ungenuity.App.Services;
-using Ungenuity.App.ViewModels;
 using Ungenuity.App.Views.Pages;
+using Ungenuity.Presentation.Services;
+using Ungenuity.Presentation.ViewModels;
 using Ungenuity.Audio.Windows.Diagnostics;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Endpoints;
@@ -158,8 +159,11 @@ public partial class App : Application
         services.AddSingleton<IProfileStore>(sp => sp.GetRequiredService<JsonProfileStore>());
 
         // App services
-        services.AddSingleton<IWindowsStartupService, WindowsStartupService>();
-        services.AddSingleton<IDispatcherService, WpfDispatcherService>();
+        services.AddSingleton<WindowsStartupService>();
+        services.AddSingleton<IUiDispatcher, WpfDispatcherService>();
+        services.AddSingleton<IPlatformShellService>(sp => new WpfPlatformShellService(
+            sp.GetRequiredService<WindowsStartupService>(),
+            sp.GetRequiredService<IUiDispatcher>()));
         services.AddSingleton<IPeakMeterTimer, WpfPeakMeterTimer>();
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();
         services.AddSingleton<IProfileApplierService, ProfileApplierService>();
@@ -171,9 +175,9 @@ public partial class App : Application
         services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
             sp.GetRequiredService<IAudioPrerequisitesChecker>(),
             sp.GetRequiredService<IDspConfigWriter>(),
-            sp.GetRequiredService<IWindowsStartupService>(),
+            sp.GetRequiredService<IPlatformShellService>(),
             sp.GetRequiredService<IProfileApplierService>(),
-            sp.GetRequiredService<IDispatcherService>(),
+            sp.GetRequiredService<IUiDispatcher>(),
             fileDialogService: sp.GetRequiredService<IFileDialogService>(),
             hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>()));
         services.AddSingleton<MainViewModel>();

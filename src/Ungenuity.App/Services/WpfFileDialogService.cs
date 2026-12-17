@@ -1,12 +1,18 @@
 using System.IO;
 using Microsoft.Win32;
+using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.App.Services;
 
 public sealed class WpfFileDialogService : IFileDialogService
 {
-    public string? PickWavFile(string? initialDirectory = null)
+    public Task<string?> PickWavFileAsync(string? initialDirectory = null, CancellationToken cancellationToken = default)
     {
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<string?>(cancellationToken);
+        }
+
         string defaultDir = !string.IsNullOrWhiteSpace(initialDirectory) && Directory.Exists(initialDirectory)
             ? initialDirectory
             : Path.Combine(
@@ -28,12 +34,21 @@ public sealed class WpfFileDialogService : IFileDialogService
             dialog.InitialDirectory = defaultDir;
         }
 
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        string? result = dialog.ShowDialog() == true ? dialog.FileName : null;
+        return Task.FromResult(result);
     }
 
-    public string? PickExecutableFile(string executableFileName, string? initialDirectory = null)
+    public Task<string?> PickExecutableFileAsync(
+        string executableFileName,
+        string? initialDirectory = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(executableFileName);
+
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return Task.FromCanceled<string?>(cancellationToken);
+        }
 
         var dialog = new OpenFileDialog
         {
@@ -48,6 +63,7 @@ public sealed class WpfFileDialogService : IFileDialogService
             dialog.InitialDirectory = initialDirectory;
         }
 
-        return dialog.ShowDialog() == true ? dialog.FileName : null;
+        string? result = dialog.ShowDialog() == true ? dialog.FileName : null;
+        return Task.FromResult(result);
     }
 }

@@ -1,8 +1,9 @@
 using System.Windows;
+using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.App.Services;
 
-public sealed class WpfDispatcherService : IDispatcherService
+public sealed class WpfDispatcherService : IUiDispatcher
 {
     public void Invoke(Action action)
     {

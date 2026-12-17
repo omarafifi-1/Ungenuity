@@ -1,15 +1,294 @@
 <Window xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:views="using:Ungenuity.App.Avalonia.Views"
-        xmlns:vm="using:Ungenuity.App.Avalonia.ViewModels"
+        xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+        xmlns:models="using:Ungenuity.Core.Models"
+        xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
         x:Class="Ungenuity.App.Avalonia.MainWindow"
-        x:DataType="vm:DesignGalleryViewModel"
-        Title="Ungenuity — Design System Gallery"
-        Width="1280"
-        Height="800"
-        MinWidth="1060"
-        MinHeight="720"
+        x:DataType="pvm:MainViewModel"
+        Title="{Binding TrayToolTip}"
+        Width="1120"
+        Height="740"
+        MinWidth="960"
+        MinHeight="640"
         Background="{DynamicResource BgBase}"
+        Foreground="{DynamicResource TextPrimary}"
         WindowStartupLocation="CenterScreen">
-  <views:DesignGalleryView />
+
+  <Grid ColumnDefinitions="228,*">
+
+    <!-- Left Navigation Rail -->
+    <Border Grid.Column="0"
+            Background="{DynamicResource BgSidebar}"
+            BorderBrush="{DynamicResource BorderSubtle}"
+            BorderThickness="0,0,1,0"
+            Padding="14,16">
+      <DockPanel LastChildFill="True">
+
+        <!-- Brand Lockup -->
+        <StackPanel DockPanel.Dock="Top"
+                    Orientation="Horizontal"
+                    Spacing="10"
+                    Margin="4,2,4,20">
+          <controls:UngenuityLogo Width="32"
+                                  Height="32"
+                                  Variant="FullColor" />
+          <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Classes="title-brand" Text="ungenuity" />
+            <TextBlock Classes="subtitle-brand" Text="AUDIO CONTROL" />
+          </StackPanel>
+        </StackPanel>
+
+        <!-- Bottom Device & Battery Summary -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource BgCard}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusControl}"
+                Padding="10,9">
+          <StackPanel Spacing="6">
+            <TextBlock Classes="label-text"
+                       FontSize="12"
+                       Text="{Binding DeviceDiagnostics.DeviceDisplayName}"
+                       TextTrimming="CharacterEllipsis" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <controls:StatusPill Tone="Info"
+                                   Content="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+              <TextBlock Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding DeviceDiagnostics.ShowHeaderBatteryOrStandbyPill}"
+                         Text="{Binding DeviceDiagnostics.HeaderBatteryOrStandbyLabel}" />
+            </StackPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Navigation Rail Items -->
+        <StackPanel Spacing="4">
+          <controls:NavRailItem x:Name="NavSoundEq"
+                                GroupName="MainNav"
+                                IsChecked="True"
+                                IconData="{DynamicResource IconSoundEq}"
+                                Content="Sound &amp; EQ" />
+
+          <controls:NavRailItem x:Name="NavMicrophone"
+                                GroupName="MainNav"
+                                IconData="{DynamicResource IconMicrophone}"
+                                Content="Microphone" />
+
+          <controls:NavRailItem x:Name="NavHeadsetSidetone"
+                                GroupName="MainNav"
+                                IconData="{DynamicResource IconHeadset}"
+                                Content="Headset &amp; Sidetone" />
+
+          <controls:NavRailItem x:Name="NavSettingsSetup"
+                                GroupName="MainNav"
+                                IconData="{DynamicResource IconSettings}"
+                                Content="Settings &amp; Setup" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Main Workspace -->
+    <DockPanel Grid.Column="1" LastChildFill="True">
+
+      <!-- Top Header Bar -->
+      <Border DockPanel.Dock="Top"
+              Background="{DynamicResource BgSidebar}"
+              BorderBrush="{DynamicResource BorderSubtle}"
+              BorderThickness="0,0,0,1"
+              Padding="20,12">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <TextBlock Classes="card-header"
+                       VerticalAlignment="Center"
+                       Text="PROFILE" />
+            <ComboBox Width="220"
+                      ItemsSource="{Binding Profiles}"
+                      SelectedItem="{Binding SelectedProfile, Mode=TwoWay}">
+              <ComboBox.ItemTemplate>
+                <DataTemplate x:DataType="models:UserProfile">
+                  <TextBlock Text="{Binding Name}" />
+                </DataTemplate>
+              </ComboBox.ItemTemplate>
+            </ComboBox>
+            <Button Content="Save"
+                    Command="{Binding SaveProfileCommand}" />
+            <Button Content="New"
+                    Command="{Binding NewProfileCommand}" />
+            <Button Content="Reset"
+                    Command="{Binding ResetProfileCommand}" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+            <Button Content="Playback Mute"
+                    Command="{Binding AudioEq.TogglePlaybackMuteCommand}" />
+            <Button Content="Mic Mute"
+                    Command="{Binding Microphone.ToggleMicMuteCommand}" />
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Status Banner -->
+      <Border DockPanel.Dock="Top"
+              Margin="20,12,20,0"
+              Padding="12,10"
+              CornerRadius="{DynamicResource RadiusControl}"
+              Background="{DynamicResource BgCardElevated}"
+              BorderBrush="{DynamicResource BorderSubtle}"
+              BorderThickness="1"
+              IsVisible="{Binding IsStatusBannerOpen}">
+        <Grid ColumnDefinitions="*,Auto">
+          <StackPanel Grid.Column="0" Spacing="2">
+            <TextBlock Classes="label-text" Text="{Binding StatusBannerTitle}" />
+            <TextBlock Classes="subtitle-brand" Text="{Binding StatusBannerMessage}" TextWrapping="Wrap" />
+          </StackPanel>
+          <Button Grid.Column="1"
+                  Content="Dismiss"
+                  Command="{Binding DismissStatusBannerCommand}" />
+        </Grid>
+      </Border>
+
+      <!-- Page Viewport -->
+      <ScrollViewer Padding="20">
+        <StackPanel Spacing="16">
+
+          <!-- Page 0: Sound & EQ -->
+          <StackPanel Spacing="16" IsVisible="{Binding #NavSoundEq.IsChecked}">
+            <controls:CardContainer Header="MASTER OUTPUT">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0"
+                             Classes="label-text"
+                             Text="{Binding AudioEq.PlaybackEndpointName}" />
+                  <TextBlock Grid.Column="1"
+                             Classes="metric-sm"
+                             Text="{Binding AudioEq.PlaybackVolumePercent, StringFormat={}{0:0}%}" />
+                </Grid>
+                <Slider Minimum="0"
+                        Maximum="100"
+                        Value="{Binding AudioEq.PlaybackVolumePercent, Mode=TwoWay}"
+                        IsEnabled="{Binding AudioEq.HasPlaybackEndpoint}" />
+              </StackPanel>
+            </controls:CardContainer>
+
+            <controls:CardContainer Header="10-BAND PARAMETRIC EQUALIZER">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto,Auto">
+                  <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+                    <TextBlock Classes="metric-sm"
+                               VerticalAlignment="Center"
+                               Text="{Binding AudioEq.EffectivePreampDisplay, StringFormat={}Effective Preamp: {0}}" />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                Margin="0,0,12,0"
+                                OnContent="EQ Bypassed"
+                                OffContent="EQ Active"
+                                IsChecked="{Binding AudioEq.IsEqBypassed, Mode=TwoWay}" />
+                  <Button Grid.Column="2"
+                          Content="Reset Flat"
+                          Command="{Binding AudioEq.ResetFlatCommand}" />
+                </Grid>
+
+                <controls:EqCurveControl Height="240"
+                                         Bands="{Binding AudioEq.Bands}"
+                                         IsBypassed="{Binding AudioEq.IsEqBypassed}" />
+              </StackPanel>
+            </controls:CardContainer>
+          </StackPanel>
+
+          <!-- Page 1: Microphone -->
+          <StackPanel Spacing="16" IsVisible="{Binding #NavMicrophone.IsChecked}">
+            <controls:CardContainer Header="MICROPHONE INPUT &amp; DSP">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto">
+                  <TextBlock Grid.Column="0"
+                             Classes="label-text"
+                             Text="{Binding Microphone.CaptureEndpointName}" />
+                  <TextBlock Grid.Column="1"
+                             Classes="metric-sm"
+                             Text="{Binding Microphone.MicVolumePercent, StringFormat={}{0:0}%}" />
+                </Grid>
+                <Slider Minimum="0"
+                        Maximum="100"
+                        Value="{Binding Microphone.MicVolumePercent, Mode=TwoWay}"
+                        IsEnabled="{Binding Microphone.HasCaptureEndpoint}" />
+                <StackPanel Orientation="Horizontal" Spacing="16">
+                  <CheckBox Content="RNNoise Suppression"
+                            IsChecked="{Binding Microphone.RnNoiseEnabled, Mode=TwoWay}" />
+                  <CheckBox Content="High-Pass Filter"
+                            IsChecked="{Binding Microphone.HighPassEnabled, Mode=TwoWay}" />
+                  <Button Content="Reset Mic DSP"
+                          Command="{Binding Microphone.ResetMicDspCommand}" />
+                </StackPanel>
+              </StackPanel>
+            </controls:CardContainer>
+          </StackPanel>
+
+          <!-- Page 2: Headset & Sidetone -->
+          <StackPanel Spacing="16" IsVisible="{Binding #NavHeadsetSidetone.IsChecked}">
+            <controls:CardContainer Header="HEADSET CONNECTION &amp; SIDETONE">
+              <StackPanel Spacing="12">
+                <Grid ColumnDefinitions="*,Auto">
+                  <StackPanel Grid.Column="0" Spacing="4">
+                    <TextBlock Classes="label-text" Text="{Binding DeviceDiagnostics.DeviceDisplayName}" />
+                    <TextBlock Classes="metric-sm" Text="{Binding DeviceDiagnostics.BatteryStatusDisplay}" />
+                  </StackPanel>
+                  <Button Grid.Column="1"
+                          Content="Reconnect Headset"
+                          Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+                </Grid>
+
+                <StackPanel Spacing="8" IsVisible="{Binding DeviceDiagnostics.SupportsAnySidetone}">
+                  <CheckBox Content="Enable Sidetone"
+                            IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneToggle}"
+                            IsChecked="{Binding DeviceDiagnostics.SidetoneEnabled, Mode=TwoWay}" />
+                  <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneLevel}">
+                    <TextBlock Grid.Column="0"
+                               Classes="subtitle-brand"
+                               Text="{Binding DeviceDiagnostics.SidetoneLevelDescription}" />
+                    <TextBlock Grid.Column="1"
+                               Classes="metric-sm"
+                               Text="{Binding DeviceDiagnostics.SidetoneBadgeDisplay}" />
+                  </Grid>
+                  <Slider Minimum="0"
+                          Maximum="100"
+                          IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneLevel}"
+                          Value="{Binding DeviceDiagnostics.SidetoneUiPercent, Mode=TwoWay}" />
+                </StackPanel>
+              </StackPanel>
+            </controls:CardContainer>
+          </StackPanel>
+
+          <!-- Page 3: Settings & Setup -->
+          <StackPanel Spacing="16" IsVisible="{Binding #NavSettingsSetup.IsChecked}">
+            <controls:CardContainer Header="SYSTEM &amp; DIAGNOSTICS">
+              <StackPanel Spacing="10">
+                <CheckBox Content="Launch Ungenuity on Windows startup"
+                          IsVisible="{Binding DeviceDiagnostics.SupportsLaunchOnStartup}"
+                          IsChecked="{Binding DeviceDiagnostics.LaunchOnWindowsStartup, Mode=TwoWay}" />
+                <CheckBox Content="Enable HID Packet Trace Logging"
+                          IsChecked="{Binding DeviceDiagnostics.HidTraceLoggingEnabled, Mode=TwoWay}" />
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <Button Content="Refresh Diagnostics"
+                          Command="{Binding DeviceDiagnostics.RefreshDiagnosticsCommand}" />
+                  <Button Content="Copy Trace Log Path"
+                          Command="{Binding DeviceDiagnostics.CopyHidTraceLogPathCommand}" />
+                </StackPanel>
+                <ItemsControl ItemsSource="{Binding DeviceDiagnostics.DiagnosticWarnings}">
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="x:String">
+                      <TextBlock Classes="subtitle-brand"
+                                 Margin="0,2"
+                                 Text="{Binding}"
+                                 TextWrapping="Wrap" />
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </controls:CardContainer>
+          </StackPanel>
+
+        </StackPanel>
+      </ScrollViewer>
+    </DockPanel>
+  </Grid>
 </Window>

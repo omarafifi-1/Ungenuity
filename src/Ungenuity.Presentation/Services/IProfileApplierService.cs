@@ -1,7 +1,7 @@
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 
-namespace Ungenuity.App.Services;
+namespace Ungenuity.Presentation.Services;
 
 public sealed record DspApplyResult(bool Succeeded, string? ErrorMessage = null);
 
