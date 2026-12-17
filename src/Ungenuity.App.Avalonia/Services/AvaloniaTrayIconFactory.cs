@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia.Platform;
 using Avalonia.Styling;
 using Ungenuity.App.Avalonia.Controls;
 
@@ -9,27 +10,41 @@ namespace Ungenuity.App.Avalonia.Services;
 
 /// <summary>
 /// Renders vectorized Ungenuity brand marks into <see cref="WindowIcon"/> instances
-/// for the native system tray (3-bar monochrome) and application window/taskbar (full-color tile).
+/// for the native system tray (3-bar monochrome) and application window/taskbar (embedded brand icon).
 /// </summary>
 public static class AvaloniaTrayIconFactory
 {
+    private static readonly Uri WindowsIcoUri = new("avares://Ungenuity.App.Avalonia/Assets/Icons/ungenuity.ico");
+    private static readonly Uri Png256Uri = new("avares://Ungenuity.App.Avalonia/Assets/Icons/ungenuity-256.png");
+
     public static WindowIcon? CreateTrayIcon(Application app)
     {
         ArgumentNullException.ThrowIfNull(app);
         return RenderControlToWindowIcon(
             new UngenuityLogo
             {
-                Width = 32,
-                Height = 32,
+                Width = 24,
+                Height = 24,
                 Variant = UngenuityLogoVariant.MonochromeTray,
                 Foreground = ResolveBrush(app, "TextPrimary", Color.Parse("#F8FAFC")),
             },
-            sizePx: 32);
+            sizePx: 24);
     }
 
     public static WindowIcon? CreateAppWindowIcon(Application app)
     {
         ArgumentNullException.ThrowIfNull(app);
+
+        if (OperatingSystem.IsWindows() && TryLoadEmbeddedWindowIcon(WindowsIcoUri, out WindowIcon? ico))
+        {
+            return ico;
+        }
+
+        if (TryLoadEmbeddedWindowIcon(Png256Uri, out WindowIcon? png))
+        {
+            return png;
+        }
+
         return RenderControlToWindowIcon(
             new UngenuityLogo
             {
@@ -38,6 +53,26 @@ public static class AvaloniaTrayIconFactory
                 Variant = UngenuityLogoVariant.AppIcon,
             },
             sizePx: 64);
+    }
+
+    private static bool TryLoadEmbeddedWindowIcon(Uri assetUri, out WindowIcon? icon)
+    {
+        try
+        {
+            if (AssetLoader.Exists(assetUri))
+            {
+                using Stream stream = AssetLoader.Open(assetUri);
+                icon = new WindowIcon(stream);
+                return true;
+            }
+        }
+        catch
+        {
+            // Fall back to alternate icon asset or offscreen Skia render.
+        }
+
+        icon = null;
+        return false;
     }
 
     private static WindowIcon? RenderControlToWindowIcon(Control control, int sizePx)

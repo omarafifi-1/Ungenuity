@@ -1,12 +1,38 @@
 using Avalonia;
+using Ungenuity.App.Avalonia.Services;
 
 namespace Ungenuity.App.Avalonia;
 
 internal static class Program
 {
     [STAThread]
-    public static void Main(string[] args) => BuildAvaloniaApp()
-        .StartWithClassicDesktopLifetime(args);
+    public static int Main(string[] args)
+    {
+        AvaloniaCommandLineOptions options = AvaloniaCommandLineOptions.Parse(args);
+
+        SingleInstanceCoordinator? singleInstance = null;
+        if (!options.ShowDesignGallery)
+        {
+            singleInstance = SingleInstanceCoordinator.Acquire();
+            if (!singleInstance.IsPrimaryInstance)
+            {
+                singleInstance.TrySignalPrimary();
+                singleInstance.Dispose();
+                return 0;
+            }
+
+            App.SetSingleInstanceCoordinator(singleInstance);
+        }
+
+        try
+        {
+            return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+        }
+        finally
+        {
+            App.ReleaseSingleInstanceCoordinator();
+        }
+    }
 
     public static AppBuilder BuildAvaloniaApp()
         => AppBuilder.Configure<App>()
@@ -20,6 +46,7 @@ internal static class Program
             {
                 RenderingMode = [X11RenderingMode.Glx, X11RenderingMode.Egl, X11RenderingMode.Software],
                 UseDBusMenu = true,
+                WmClass = "ungenuity",
             })
             .LogToTrace();
 }

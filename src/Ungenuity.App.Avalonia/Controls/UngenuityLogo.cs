@@ -1,6 +1,8 @@
+using System.Diagnostics.CodeAnalysis;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Media;
+using Avalonia.Styling;
 
 namespace Ungenuity.App.Avalonia.Controls;
 
@@ -82,10 +84,14 @@ public sealed class UngenuityLogo : Control
     private void RenderAppIconTile(DrawingContext context, double size)
     {
         double radius = size * 0.22;
-        var rect = new RoundedRect(new Rect(0, 0, size, size), radius);
+        double strokeWidth = Math.Max(1.0, size * 0.015);
+        double halfStroke = strokeWidth / 2.0;
+        var rect = new RoundedRect(
+            new Rect(halfStroke, halfStroke, Math.Max(0, size - strokeWidth), Math.Max(0, size - strokeWidth)),
+            Math.Max(0, radius - halfStroke));
         IBrush tileBrush = ResolveBrush("BrandIconTileBrush", Color.Parse("#141B29"));
         IBrush borderBrush = ResolveBrush("BorderSubtleHover", Color.Parse("#2B384E"));
-        context.DrawRectangle(tileBrush, new Pen(borderBrush, Math.Max(1.0, size * 0.015)), rect);
+        context.DrawRectangle(tileBrush, new Pen(borderBrush, strokeWidth), rect);
 
         // Subtle cyan halo behind mark inside the app tile
         var glowBrush = new RadialGradientBrush
@@ -135,7 +141,7 @@ public sealed class UngenuityLogo : Control
 
     private void DrawResourceGeometry(DrawingContext context, string key, IBrush brush)
     {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? obj) && obj is Geometry geometry)
+        if (TryFindLogoResource(key, out Geometry? geometry))
         {
             context.DrawGeometry(brush, null, geometry);
         }
@@ -143,11 +149,32 @@ public sealed class UngenuityLogo : Control
 
     private IBrush ResolveBrush(string key, Color fallback)
     {
-        if (this.TryFindResource(key, ActualThemeVariant, out object? obj) && obj is IBrush brush)
+        if (TryFindLogoResource(key, out IBrush? brush))
         {
             return brush;
         }
 
         return new SolidColorBrush(fallback);
+    }
+
+    private bool TryFindLogoResource<T>(string key, [NotNullWhen(true)] out T? resource)
+        where T : class
+    {
+        if (this.TryFindResource(key, ActualThemeVariant, out object? obj) && obj is T typed)
+        {
+            resource = typed;
+            return true;
+        }
+
+        if (Application.Current is not null &&
+            Application.Current.TryFindResource(key, ThemeVariant.Dark, out object? appObj) &&
+            appObj is T appTyped)
+        {
+            resource = appTyped;
+            return true;
+        }
+
+        resource = null;
+        return false;
     }
 }

@@ -18,12 +18,13 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
     private readonly Action? _onShowMainWindow;
     private readonly Action? _onExitApplication;
 #if WINDOWS
-    private const string RunRegistrySubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-    private const string ValueName = "Ungenuity";
-    private const string LegacyValueName = "CloudControl";
+    internal const string DefaultRunRegistrySubKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    internal const string ValueName = "Ungenuity";
+    internal const string LegacyValueName = "CloudControl";
 
     private readonly bool _enableWindowsStartup;
     private readonly string _executablePath;
+    private readonly string _runRegistrySubKey;
 #endif
 
     public AvaloniaPlatformShellService(
@@ -31,28 +32,28 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
         Action? onShowMainWindow = null,
         Action? onExitApplication = null,
         bool enableWindowsStartup = true,
-        string? executablePathOverride = null)
+        string? executablePathOverride = null,
+        string? runRegistrySubKeyOverride = null)
     {
         _topLevelProvider = topLevelProvider ?? throw new ArgumentNullException(nameof(topLevelProvider));
         _onShowMainWindow = onShowMainWindow;
         _onExitApplication = onExitApplication;
 #if WINDOWS
         _enableWindowsStartup = enableWindowsStartup;
-
-        string? resolved = !string.IsNullOrWhiteSpace(executablePathOverride)
-            ? executablePathOverride.Trim()
-            : Environment.ProcessPath;
-        if (string.IsNullOrWhiteSpace(resolved))
-        {
-            resolved = Assembly.GetEntryAssembly()?.Location;
-        }
-
-        _executablePath = resolved ?? string.Empty;
+        _runRegistrySubKey = string.IsNullOrWhiteSpace(runRegistrySubKeyOverride)
+            ? DefaultRunRegistrySubKey
+            : runRegistrySubKeyOverride.Trim();
+        _executablePath = ResolveExecutablePath(executablePathOverride);
 #else
         _ = enableWindowsStartup;
         _ = executablePathOverride;
+        _ = runRegistrySubKeyOverride;
 #endif
     }
+
+#if WINDOWS
+    internal string ExecutablePath => _executablePath;
+#endif
 
     public bool SupportsLaunchOnStartup
     {
@@ -76,7 +77,7 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
 
         try
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistrySubKey, writable: false);
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(_runRegistrySubKey, writable: false);
             if (key?.GetValue(LegacyValueName) is not null)
             {
                 TryRemoveLegacyValue();
@@ -101,8 +102,8 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
             return;
         }
 
-        using RegistryKey key = Registry.CurrentUser.CreateSubKey(RunRegistrySubKey, writable: true)
-            ?? throw new InvalidOperationException($"Unable to open HKCU\\{RunRegistrySubKey}.");
+        using RegistryKey key = Registry.CurrentUser.CreateSubKey(_runRegistrySubKey, writable: true)
+            ?? throw new InvalidOperationException($"Unable to open HKCU\\{_runRegistrySubKey}.");
 
         key.DeleteValue(LegacyValueName, throwOnMissingValue: false);
 
@@ -168,11 +169,34 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
     }
 
 #if WINDOWS
-    private static void TryRemoveLegacyValue()
+    private static string ResolveExecutablePath(string? executablePathOverride)
+    {
+        string? resolved = !string.IsNullOrWhiteSpace(executablePathOverride)
+            ? executablePathOverride.Trim().Trim('"')
+            : Environment.ProcessPath;
+
+        if (string.IsNullOrWhiteSpace(resolved))
+        {
+            resolved = Assembly.GetEntryAssembly()?.Location;
+            if (!string.IsNullOrWhiteSpace(resolved) &&
+                resolved.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            {
+                string exeCandidate = Path.ChangeExtension(resolved, ".exe");
+                if (File.Exists(exeCandidate))
+                {
+                    resolved = exeCandidate;
+                }
+            }
+        }
+
+        return resolved?.Trim().Trim('"') ?? string.Empty;
+    }
+
+    private void TryRemoveLegacyValue()
     {
         try
         {
-            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(RunRegistrySubKey, writable: true);
+            using RegistryKey? key = Registry.CurrentUser.OpenSubKey(_runRegistrySubKey, writable: true);
             key?.DeleteValue(LegacyValueName, throwOnMissingValue: false);
         }
         catch (Exception ex) when (ex is SecurityException or UnauthorizedAccessException or IOException)

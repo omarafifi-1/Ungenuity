@@ -6,9 +6,23 @@
     <TargetFrameworks Condition="!$([MSBuild]::IsOSPlatform('Windows'))">net10.0</TargetFrameworks>
     <RootNamespace>Ungenuity.App.Avalonia</RootNamespace>
     <AssemblyName>Ungenuity.App.Avalonia</AssemblyName>
+    <Product>Ungenuity</Product>
+    <AssemblyTitle>Ungenuity</AssemblyTitle>
+    <Version>2.0.0</Version>
+    <AssemblyVersion>2.0.0.0</AssemblyVersion>
+    <FileVersion>2.0.0.0</FileVersion>
+    <Description>Cross-platform HyperX Cloud III audio control, parametric EQ, microphone DSP, spatial audio, and sidetone control.</Description>
+    <ApplicationIcon>Assets\Icons\ungenuity.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(Configuration)' == 'Release'">
+    <DebugType>none</DebugType>
+    <DebugSymbols>false</DebugSymbols>
+    <CopyOutputSymbolsToPublishDirectory>false</CopyOutputSymbolsToPublishDirectory>
+    <AllowedReferenceRelatedFileExtensions>.none</AllowedReferenceRelatedFileExtensions>
   </PropertyGroup>
 
   <ItemGroup>
@@ -32,15 +46,25 @@
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="10.0.5" />
   </ItemGroup>
 
-  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows' And '$(Configuration)' != 'Release'">
     <None Include="..\Ungenuity.App\Tools\SoundVolumeView.exe"
           Link="Tools\SoundVolumeView.exe"
           Condition="Exists('..\Ungenuity.App\Tools\SoundVolumeView.exe')"
-          CopyToOutputDirectory="PreserveNewest" />
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="Never" />
   </ItemGroup>
 
   <ItemGroup>
     <InternalsVisibleTo Include="Ungenuity.Tests" />
   </ItemGroup>
+
+  <Target Name="ExcludeReleaseSymbolsFromPublish"
+          AfterTargets="ComputeFilesToPublish"
+          Condition="'$(Configuration)' == 'Release'">
+    <ItemGroup>
+      <ResolvedFileToPublish Remove="@(ResolvedFileToPublish)"
+                             Condition="'%(Extension)' == '.pdb'" />
+    </ItemGroup>
+  </Target>
 
 </Project>

@@ -1,9 +1,13 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using SkiaSharp;
 using Ungenuity.App.Avalonia;
+using Ungenuity.App.Avalonia.Controls;
 using Ungenuity.App.Avalonia.ViewModels;
 using Ungenuity.App.Avalonia.Views;
 using Ungenuity.Core.Capabilities;
@@ -24,6 +28,18 @@ internal static class Program
     public static int Main(string[] args)
     {
         string repoRoot = FindRepoRoot();
+
+        if (args.Any(a => string.Equals(a, "--generate-icons", StringComparison.OrdinalIgnoreCase)))
+        {
+            string? customIconsDir = args.Skip(1).FirstOrDefault(a => !string.IsNullOrWhiteSpace(a));
+            string iconsDir = !string.IsNullOrWhiteSpace(customIconsDir)
+                ? Path.GetFullPath(customIconsDir)
+                : Path.Combine(repoRoot, "src", "Ungenuity.App.Avalonia", "Assets", "Icons");
+
+            GenerateBrandIcons(iconsDir);
+            return 0;
+        }
+
         string outputDir = args.Length > 0 && !string.IsNullOrWhiteSpace(args[0])
             ? Path.GetFullPath(args[0])
             : Path.Combine(repoRoot, "artifacts", "ui-snapshots");
@@ -480,6 +496,153 @@ internal static class Program
 
         window.Close();
         Dispatcher.UIThread.RunJobs();
+    }
+
+    private static void GenerateBrandIcons(string iconsDir)
+    {
+        Directory.CreateDirectory(iconsDir);
+
+        AppBuilder.Configure<AvaloniaApp>()
+            .UseSkia()
+            .WithInterFont()
+            .UseHeadless(new AvaloniaHeadlessPlatformOptions
+            {
+                UseHeadlessDrawing = false,
+            })
+            .SetupWithoutStarting();
+
+        int[] sizes = [16, 24, 32, 48, 64, 256];
+        var pngFrames = new Dictionary<int, byte[]>(sizes.Length);
+
+        foreach (int size in sizes)
+        {
+            var logo = new UngenuityLogo
+            {
+                Width = size,
+                Height = size,
+                Variant = UngenuityLogoVariant.AppIcon,
+            };
+
+            logo.Measure(new Size(size, size));
+            logo.Arrange(new Rect(0, 0, size, size));
+
+            using var bitmap = new RenderTargetBitmap(new PixelSize(size, size), new Vector(96, 96));
+            bitmap.Render(logo);
+
+            using var ms = new MemoryStream();
+            bitmap.Save(ms, new PngBitmapEncoderOptions());
+            pngFrames[size] = ms.ToArray();
+        }
+
+        string png256Path = Path.Combine(iconsDir, "ungenuity-256.png");
+        File.WriteAllBytes(png256Path, pngFrames[256]);
+        Console.WriteLine($"Generated {png256Path} ({pngFrames[256].Length} bytes)");
+
+        string icoPath = Path.Combine(iconsDir, "ungenuity.ico");
+        byte[] icoBytes = BuildMultiResolutionIco(sizes, pngFrames);
+        File.WriteAllBytes(icoPath, icoBytes);
+        Console.WriteLine($"Generated {icoPath} ({icoBytes.Length} bytes, {sizes.Length} frames)");
+    }
+
+    private static byte[] BuildMultiResolutionIco(int[] sizes, IReadOnlyDictionary<int, byte[]> pngFrames)
+    {
+        var payloads = new List<(int Size, byte[] Payload)>(sizes.Length);
+        foreach (int size in sizes)
+        {
+            byte[] png = pngFrames[size];
+            byte[] payload = size >= 256 ? png : ConvertPngToBgra32Dib(png, size);
+            payloads.Add((size, payload));
+        }
+
+        using var ms = new MemoryStream();
+        using var writer = new BinaryWriter(ms);
+
+        // ICONDIR (6 bytes)
+        writer.Write((ushort)0);
+        writer.Write((ushort)1);
+        writer.Write((ushort)payloads.Count);
+
+        int offset = 6 + (16 * payloads.Count);
+        foreach ((int size, byte[] payload) in payloads)
+        {
+            byte dim = size >= 256 ? (byte)0 : (byte)size;
+            writer.Write(dim); // bWidth
+            writer.Write(dim); // bHeight
+            writer.Write((byte)0); // bColorCount
+            writer.Write((byte)0); // bReserved
+            writer.Write((ushort)1); // wPlanes
+            writer.Write((ushort)32); // wBitCount
+            writer.Write((uint)payload.Length); // dwBytesInRes
+            writer.Write((uint)offset); // dwImageOffset
+            offset += payload.Length;
+        }
+
+        foreach ((_, byte[] payload) in payloads)
+        {
+            writer.Write(payload);
+        }
+
+        writer.Flush();
+        return ms.ToArray();
+    }
+
+    private static byte[] ConvertPngToBgra32Dib(byte[] pngBytes, int size)
+    {
+        using var decoded = SKBitmap.Decode(pngBytes)
+            ?? throw new InvalidOperationException($"Failed to decode {size}x{size} icon PNG.");
+        using var pixmap = decoded.PeekPixels()
+            ?? throw new InvalidOperationException($"Failed to access pixels for {size}x{size} icon.");
+
+        var unpremulInfo = new SKImageInfo(size, size, SKColorType.Bgra8888, SKAlphaType.Unpremul);
+        byte[] topDownBgra = new byte[size * size * 4];
+        GCHandle handle = GCHandle.Alloc(topDownBgra, GCHandleType.Pinned);
+        try
+        {
+            if (!pixmap.ReadPixels(unpremulInfo, handle.AddrOfPinnedObject(), size * 4, 0, 0))
+            {
+                throw new InvalidOperationException($"Failed to read BGRA pixels for {size}x{size} icon.");
+            }
+        }
+        finally
+        {
+            handle.Free();
+        }
+
+        int xorStride = size * 4;
+        int xorBytesLen = xorStride * size;
+        int andStride = ((size + 31) / 32) * 4;
+        int andBytesLen = andStride * size;
+
+        byte[] dib = new byte[40 + xorBytesLen + andBytesLen];
+        Span<byte> header = dib.AsSpan(0, 40);
+        BinaryPrimitives.WriteInt32LittleEndian(header[0..4], 40); // biSize
+        BinaryPrimitives.WriteInt32LittleEndian(header[4..8], size); // biWidth
+        BinaryPrimitives.WriteInt32LittleEndian(header[8..12], size * 2); // biHeight (XOR + AND)
+        BinaryPrimitives.WriteInt16LittleEndian(header[12..14], 1); // biPlanes
+        BinaryPrimitives.WriteInt16LittleEndian(header[14..16], 32); // biBitCount
+        BinaryPrimitives.WriteInt32LittleEndian(header[16..20], 0); // biCompression (BI_RGB)
+        BinaryPrimitives.WriteInt32LittleEndian(header[20..24], xorBytesLen + andBytesLen); // biSizeImage
+
+        int xorOffset = 40;
+        int andOffset = 40 + xorBytesLen;
+
+        for (int y = 0; y < size; y++)
+        {
+            int srcY = size - 1 - y; // DIB rows are bottom-up
+            Buffer.BlockCopy(topDownBgra, srcY * xorStride, dib, xorOffset + (y * xorStride), xorStride);
+
+            int andRowOffset = andOffset + (y * andStride);
+            for (int x = 0; x < size; x++)
+            {
+                byte alpha = topDownBgra[(srcY * xorStride) + (x * 4) + 3];
+                if (alpha == 0)
+                {
+                    dib[andRowOffset + (x >> 3)] |= (byte)(0x80 >> (x & 7));
+                }
+            }
+        }
+
+        return dib;
     }
 
     private static string FindRepoRoot()

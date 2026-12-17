@@ -15,11 +15,26 @@ namespace Ungenuity.App.Avalonia;
 
 public sealed class App : Application
 {
+    private static SingleInstanceCoordinator? s_singleInstanceCoordinator;
+
     private ServiceProvider? _serviceProvider;
+    private IUiDispatcher? _uiDispatcher;
     private MainViewModel? _mainViewModel;
     private MainWindow? _mainWindow;
     private AvaloniaTrayService? _trayService;
     private bool _isExiting;
+
+    internal static void SetSingleInstanceCoordinator(SingleInstanceCoordinator coordinator)
+    {
+        ArgumentNullException.ThrowIfNull(coordinator);
+        s_singleInstanceCoordinator = coordinator;
+    }
+
+    internal static void ReleaseSingleInstanceCoordinator()
+    {
+        SingleInstanceCoordinator? coordinator = Interlocked.Exchange(ref s_singleInstanceCoordinator, null);
+        coordinator?.Dispose();
+    }
 
     public override void Initialize()
     {
@@ -36,6 +51,7 @@ public sealed class App : Application
                 desktop.MainWindow = new Window
                 {
                     Title = "Ungenuity — Design System Gallery",
+                    Icon = AvaloniaTrayIconFactory.CreateAppWindowIcon(this),
                     Width = 1280,
                     Height = 800,
                     MinWidth = 1060,
@@ -68,6 +84,7 @@ public sealed class App : Application
                     desktop.Shutdown(0);
                 });
 
+            _uiDispatcher = _serviceProvider.GetRequiredService<IUiDispatcher>();
             _mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
             _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
             _mainWindow.Icon = AvaloniaTrayIconFactory.CreateAppWindowIcon(this);
@@ -78,7 +95,10 @@ public sealed class App : Application
                 _mainWindow,
                 _serviceProvider.GetRequiredService<IPlatformShellService>());
             desktop.MainWindow = _mainWindow;
+            desktop.ShutdownRequested += OnDesktopShutdownRequested;
             desktop.Exit += OnDesktopExit;
+
+            s_singleInstanceCoordinator?.StartListening(_uiDispatcher, BringWindowToFront);
 
             Dispatcher.UIThread.Post(() => _ = RunPostShowInitializationAsync(), DispatcherPriority.Loaded);
         }
@@ -141,24 +161,59 @@ public sealed class App : Application
             return;
         }
 
-        Dispatcher.UIThread.Post(() =>
+        void ActivateOnUi()
         {
             if (_mainWindow is null || _isExiting)
             {
                 return;
             }
 
+            _mainWindow.ShowInTaskbar = true;
+
             if (_mainWindow.WindowState == WindowState.Minimized)
             {
                 _mainWindow.WindowState = WindowState.Normal;
             }
 
-            _mainWindow.Show();
-            _mainWindow.Activate();
-        });
+            if (!_mainWindow.IsVisible)
+            {
+                _mainWindow.Show();
+            }
+
+            if (OperatingSystem.IsWindows())
+            {
+                bool previousTopmost = _mainWindow.Topmost;
+                _mainWindow.Topmost = true;
+                _mainWindow.Activate();
+                _mainWindow.Topmost = previousTopmost;
+            }
+            else
+            {
+                _mainWindow.Activate();
+            }
+
+            _mainWindow.Focus();
+        }
+
+        if (_uiDispatcher is not null)
+        {
+            _uiDispatcher.Invoke(ActivateOnUi);
+        }
+        else
+        {
+            Dispatcher.UIThread.Post(ActivateOnUi);
+        }
     }
 
-    private async void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
+    private void OnDesktopShutdownRequested(object? sender, ShutdownRequestedEventArgs e)
+    {
+        if (_mainWindow is not null)
+        {
+            _mainWindow.MinimizeToTrayOnClose = false;
+        }
+    }
+
+    private void OnDesktopExit(object? sender, ControlledApplicationLifetimeExitEventArgs e)
     {
         if (_isExiting)
         {
@@ -166,10 +221,19 @@ public sealed class App : Application
         }
 
         _isExiting = true;
+
         _trayService?.Dispose();
         _trayService = null;
-        _mainViewModel = null;
+
+        if (_mainViewModel is not null)
+        {
+            _mainViewModel.OnWindowVisibilityChanged(false);
+            _mainViewModel.Dispose();
+            _mainViewModel = null;
+        }
+
         _mainWindow = null;
+        _uiDispatcher = null;
 
         if (_serviceProvider is not null)
         {
@@ -177,12 +241,17 @@ public sealed class App : Application
             _serviceProvider = null;
             try
             {
-                await provider.DisposeAsync();
+                if (!Task.Run(() => provider.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(3)))
+                {
+                    StartupLogger.Log("AvaloniaServiceProviderDisposeAsync timed out after 3s during exit.");
+                }
             }
             catch (Exception ex)
             {
                 StartupLogger.LogException("AvaloniaServiceProviderDisposeAsync", ex);
             }
         }
+
+        ReleaseSingleInstanceCoordinator();
     }
 }
