@@ -274,16 +274,18 @@
                       Background="{DynamicResource BgCardElevated}"
                       BorderBrush="{DynamicResource BorderSubtle}"
                       BorderThickness="1">
-                <Path Width="18"
-                      Height="18"
-                      Stretch="Uniform"
-                      HorizontalAlignment="Center"
-                      VerticalAlignment="Center"
-                      Stroke="{DynamicResource AccentPrimary}"
-                      StrokeThickness="1.7"
-                      StrokeLineCap="Round"
-                      StrokeJoin="Round"
-                      Data="{DynamicResource IconUsb}" />
+                <Viewbox Width="18"
+                         Height="18"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center">
+                  <Path Stretch="Uniform"
+                        Stroke="{DynamicResource AccentPrimary}"
+                        StrokeThickness="2.0"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        Data="{DynamicResource IconUsb}" />
+                </Viewbox>
               </Border>
 
               <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">

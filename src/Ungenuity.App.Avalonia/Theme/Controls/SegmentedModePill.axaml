@@ -59,17 +59,20 @@
                       Spacing="3"
                       HorizontalAlignment="Center"
                       VerticalAlignment="Center">
-            <Path Name="PART_Icon"
-                  Width="16"
-                  Height="16"
-                  Stretch="Uniform"
-                  HorizontalAlignment="Center"
-                  Stroke="{TemplateBinding Foreground}"
-                  StrokeThickness="1.7"
-                  StrokeLineCap="Round"
-                  StrokeJoin="Round"
-                  Data="{TemplateBinding IconData}"
-                  IsVisible="{TemplateBinding IconData, Converter={x:Static ObjectConverters.IsNotNull}}" />
+            <Viewbox Width="16"
+                     Height="16"
+                     Stretch="Uniform"
+                     HorizontalAlignment="Center"
+                     VerticalAlignment="Center"
+                     IsVisible="{TemplateBinding IconData, Converter={x:Static ObjectConverters.IsNotNull}}">
+              <Path Name="PART_Icon"
+                    Stretch="Uniform"
+                    Stroke="{TemplateBinding Foreground}"
+                    StrokeThickness="2.1"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Data="{TemplateBinding IconData}" />
+            </Viewbox>
             <ContentPresenter Name="PART_ContentPresenter"
                               Content="{TemplateBinding Content}"
                               ContentTemplate="{TemplateBinding ContentTemplate}"

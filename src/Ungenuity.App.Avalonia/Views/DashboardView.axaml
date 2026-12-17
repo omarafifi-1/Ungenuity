@@ -101,16 +101,18 @@
                     Background="{DynamicResource BgGraphWell}"
                     BorderBrush="{DynamicResource BorderSubtle}"
                     BorderThickness="1">
-              <Path Width="18"
-                    Height="18"
-                    Stretch="Uniform"
-                    HorizontalAlignment="Center"
-                    VerticalAlignment="Center"
-                    Stroke="{DynamicResource AccentPrimary}"
-                    StrokeThickness="1.7"
-                    StrokeLineCap="Round"
-                    StrokeJoin="Round"
-                    Data="{Binding SpatialAudio.SelectedMode, Converter={StaticResource SpatialModeToIconConverter}}" />
+              <Viewbox Width="18"
+                       Height="18"
+                       Stretch="Uniform"
+                       HorizontalAlignment="Center"
+                       VerticalAlignment="Center">
+                <Path Stretch="Uniform"
+                      Stroke="{DynamicResource AccentPrimary}"
+                      StrokeThickness="2.0"
+                      StrokeLineCap="Round"
+                      StrokeJoin="Round"
+                      Data="{Binding SpatialAudio.SelectedMode, Converter={StaticResource SpatialModeToIconConverter}}" />
+              </Viewbox>
             </Border>
             <StackPanel VerticalAlignment="Center" Spacing="2">
               <TextBlock Classes="muted-text" Text="ACTIVE MODE" />

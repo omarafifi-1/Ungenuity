@@ -164,14 +164,18 @@
                       ToolTip.Tip="Save profile name"
                       IsVisible="{Binding IsRenamingProfile}"
                       Command="{Binding SaveProfileCommand}">
-                <Path Width="14"
-                      Height="14"
-                      Stretch="Uniform"
-                      Stroke="{DynamicResource AccentPrimary}"
-                      StrokeThickness="1.9"
-                      StrokeLineCap="Round"
-                      StrokeJoin="Round"
-                      Data="{DynamicResource IconCheck}" />
+                <Viewbox Width="14"
+                         Height="14"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center">
+                  <Path Stretch="Uniform"
+                        Stroke="{DynamicResource AccentPrimary}"
+                        StrokeThickness="2.1"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        Data="{DynamicResource IconCheck}" />
+                </Viewbox>
               </Button>
 
               <Button Classes="icon-button"
@@ -245,10 +249,15 @@
 
               <!-- Explicit Battery Pill (Wireless Only; Hidden for Wired / Disconnected) -->
               <controls:StatusPill IsVisible="{Binding DeviceDiagnostics.ShowHeaderBatteryOrStandbyPill}"
-                                   IconData="{Binding DeviceDiagnostics.IsCharging, Converter={StaticResource BatteryIconConverter}}"
                                    Content="{Binding DeviceDiagnostics.ExplicitBatteryPillLabel}"
                                    ToolTip.Tip="{Binding DeviceDiagnostics.HeaderBatteryOrStandbyToolTip}"
                                    chrome:WindowDecorationProperties.ElementRole="User">
+                <controls:StatusPill.IconContent>
+                  <controls:BatteryIconControl Width="18"
+                                               Height="10"
+                                               Percentage="{Binding DeviceDiagnostics.BatteryProgressPercent}"
+                                               IsCharging="{Binding DeviceDiagnostics.IsCharging}" />
+                </controls:StatusPill.IconContent>
                 <controls:StatusPill.Tone>
                   <MultiBinding Converter="{StaticResource BatteryStateToToneConverter}">
                     <Binding Path="DeviceDiagnostics.IsBatteryLow" />

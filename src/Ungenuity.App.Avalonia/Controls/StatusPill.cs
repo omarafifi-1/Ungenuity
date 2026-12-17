@@ -28,10 +28,14 @@ public sealed class StatusPill : ContentControl
     public static readonly StyledProperty<Geometry?> IconDataProperty =
         AvaloniaProperty.Register<StatusPill, Geometry?>(nameof(IconData));
 
+    public static readonly StyledProperty<object?> IconContentProperty =
+        AvaloniaProperty.Register<StatusPill, object?>(nameof(IconContent));
+
     static StatusPill()
     {
         ToneProperty.Changed.AddClassHandler<StatusPill>((x, e) => x.UpdateToneClasses(e.GetNewValue<StatusPillTone>()));
-        IconDataProperty.Changed.AddClassHandler<StatusPill>((x, e) => x.PseudoClasses.Set(":has-icon", e.GetNewValue<Geometry?>() is not null));
+        IconDataProperty.Changed.AddClassHandler<StatusPill>((x, _) => x.UpdateHasIconClass());
+        IconContentProperty.Changed.AddClassHandler<StatusPill>((x, _) => x.UpdateHasIconClass());
     }
 
     public StatusPill()
@@ -56,6 +60,15 @@ public sealed class StatusPill : ContentControl
         get => GetValue(IconDataProperty);
         set => SetValue(IconDataProperty, value);
     }
+
+    public object? IconContent
+    {
+        get => GetValue(IconContentProperty);
+        set => SetValue(IconContentProperty, value);
+    }
+
+    private void UpdateHasIconClass() =>
+        PseudoClasses.Set(":has-icon", IconData is not null || IconContent is not null);
 
     private void UpdateToneClasses(StatusPillTone tone)
     {

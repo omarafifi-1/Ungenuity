@@ -111,14 +111,18 @@
                 <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
                   <TextBlock Classes="secondary-text" Text="Profile:" VerticalAlignment="Center" />
                   <TextBlock Classes="label-text" Text="{Binding ActiveProfileName}" VerticalAlignment="Center" />
-                  <Path Width="11"
-                        Height="11"
-                        Stretch="Uniform"
-                        Stroke="{DynamicResource TextSecondary}"
-                        StrokeThickness="1.8"
-                        StrokeLineCap="Round"
-                        StrokeJoin="Round"
-                        Data="{DynamicResource IconChevronDown}" />
+                  <Viewbox Width="11"
+                           Height="11"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center">
+                    <Path Stretch="Uniform"
+                          Stroke="{DynamicResource TextSecondary}"
+                          StrokeThickness="2.2"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Data="{DynamicResource IconChevronDown}" />
+                  </Viewbox>
                 </StackPanel>
               </Border>
 

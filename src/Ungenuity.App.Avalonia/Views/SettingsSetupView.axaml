@@ -362,14 +362,18 @@
                       Classes="secondary compact"
                       Command="{Binding DeviceDiagnostics.BrowseSoundVolumeViewCommand}">
                 <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
-                  <Path Width="13"
-                        Height="13"
-                        Stretch="Uniform"
-                        Stroke="{DynamicResource TextSecondary}"
-                        StrokeThickness="1.7"
-                        StrokeLineCap="Round"
-                        StrokeJoin="Round"
-                        Data="{DynamicResource IconFolderOpen}" />
+                  <Viewbox Width="13"
+                           Height="13"
+                           Stretch="Uniform"
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center">
+                    <Path Stretch="Uniform"
+                          Stroke="{DynamicResource TextSecondary}"
+                          StrokeThickness="2.1"
+                          StrokeLineCap="Round"
+                          StrokeJoin="Round"
+                          Data="{DynamicResource IconFolderOpen}" />
+                  </Viewbox>
                   <TextBlock VerticalAlignment="Center" Text="Locate..." />
                 </StackPanel>
               </Button>
