@@ -815,9 +815,19 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             return;
         }
 
-        string? initialDir = IsSoundVolumeViewAvailable && !string.IsNullOrWhiteSpace(SoundVolumeViewPathDisplay)
-            ? Path.GetDirectoryName(SoundVolumeViewPathDisplay)
-            : null;
+        string? initialDir = null;
+        if (IsSoundVolumeViewAvailable && !string.IsNullOrWhiteSpace(SoundVolumeViewPathDisplay))
+        {
+            initialDir = Path.GetDirectoryName(SoundVolumeViewPathDisplay);
+        }
+        else
+        {
+            string installerToolsDir = Path.Combine(AppContext.BaseDirectory, "Tools", "SoundVolumeView");
+            if (Directory.Exists(installerToolsDir))
+            {
+                initialDir = installerToolsDir;
+            }
+        }
 
         string? selectedPath = await _fileDialogService
             .PickExecutableFileAsync("SoundVolumeView.exe", initialDir)

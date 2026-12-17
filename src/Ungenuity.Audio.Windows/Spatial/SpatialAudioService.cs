@@ -82,6 +82,12 @@ public sealed class SpatialAudioService : ISpatialAudioService
 
         if (!string.IsNullOrWhiteSpace(_appBaseDirectory))
         {
+            string installerToolsPath = Path.Combine(_appBaseDirectory, "Tools", "SoundVolumeView", ExecutableFileName);
+            if (_fileExists(installerToolsPath))
+            {
+                return installerToolsPath;
+            }
+
             string appToolsPath = Path.Combine(_appBaseDirectory, "Tools", ExecutableFileName);
             if (_fileExists(appToolsPath))
             {
@@ -158,7 +164,7 @@ public sealed class SpatialAudioService : ISpatialAudioService
                 ExitCode: null,
                 ErrorMessage:
                 $"{ExecutableFileName} was not found. Checked configured path, " +
-                "<AppBaseDir>\\Tools, <AppBaseDir>, %LocalAppData%\\Ungenuity\\tools, and PATH.");
+                "<AppBaseDir>\\Tools\\SoundVolumeView, <AppBaseDir>\\Tools, <AppBaseDir>, %LocalAppData%\\Ungenuity\\tools, and PATH.");
         }
 
         ProcessExecutionResult result;

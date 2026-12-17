@@ -1,3 +1,4 @@
+using Ungenuity.App.Avalonia.Services.Fallback;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Core.Models;
 
@@ -254,5 +255,95 @@ public sealed class JsonProfileStoreTests : IDisposable
         Assert.Null(loaded.VoicePromptsEnabled);
         Assert.Null(loaded.HardwareEqEnabled);
         Assert.False(loaded.EqBypassed);
+    }
+
+    [Fact]
+    public async Task LoadAllAsync_DeserializesLegacyV111ProfilesJsonMissingEqBypassedWithSafeDefaults()
+    {
+        const string v111Json = """
+            {
+              "schemaVersion": 1,
+              "activeProfileId": "wireless-v111",
+              "profiles": [
+                {
+                  "id": "wireless-v111",
+                  "name": "Wireless v1.1.1",
+                  "eqProfile": {
+                    "name": "Wireless v1.1.1",
+                    "preampDb": -1.0,
+                    "bands": [
+                      { "frequencyHz": 32, "gainDb": -2.0, "qFactor": 1.41 },
+                      { "frequencyHz": 64, "gainDb": -1.5, "qFactor": 1.41 },
+                      { "frequencyHz": 125, "gainDb": -0.5, "qFactor": 1.41 },
+                      { "frequencyHz": 250, "gainDb": 0.0, "qFactor": 1.41 },
+                      { "frequencyHz": 500, "gainDb": 0.5, "qFactor": 1.41 },
+                      { "frequencyHz": 1000, "gainDb": 1.0, "qFactor": 1.41 },
+                      { "frequencyHz": 2000, "gainDb": 2.0, "qFactor": 1.41 },
+                      { "frequencyHz": 4000, "gainDb": 3.5, "qFactor": 1.41 },
+                      { "frequencyHz": 8000, "gainDb": 2.5, "qFactor": 1.41 },
+                      { "frequencyHz": 16000, "gainDb": 1.5, "qFactor": 1.41 }
+                    ]
+                  },
+                  "micDspSettings": {
+                    "rnNoiseEnabled": true,
+                    "rnnoiseChunkData": null,
+                    "highPassEnabled": true,
+                    "highPassHz": 90,
+                    "lowGainDb": -1.0,
+                    "midGainDb": 1.5,
+                    "highGainDb": 1.0,
+                    "gainDb": 0.5
+                  },
+                  "spatialMode": "hesuvi",
+                  "heSuViWavPath": "C:\\Program Files\\EqualizerAPO\\config\\HeSuVi\\hrir\\atmos.wav",
+                  "sidetoneEnabled": true,
+                  "sidetoneLevelPercent": 60,
+                  "autoPowerOffMinutes": 20,
+                  "voicePromptsEnabled": true,
+                  "hardwareEqEnabled": false
+                }
+              ]
+            }
+            """;
+
+        await File.WriteAllTextAsync(_storePath, v111Json);
+
+        var windowsStore = new JsonProfileStore(_storePath);
+        IReadOnlyList<UserProfile> windowsProfiles = await windowsStore.LoadAllAsync();
+        Assert.Equal("wireless-v111", await windowsStore.GetActiveProfileIdAsync());
+
+        UserProfile loadedWin = Assert.Single(windowsProfiles);
+        Assert.Equal("Wireless v1.1.1", loadedWin.Name);
+        Assert.Equal(SpatialMode.HeSuVi, loadedWin.SpatialMode);
+        Assert.Equal(@"C:\Program Files\EqualizerAPO\config\HeSuVi\hrir\atmos.wav", loadedWin.HeSuViWavPath);
+        Assert.True(loadedWin.SidetoneEnabled);
+        Assert.Equal(60, loadedWin.SidetoneLevelPercent);
+        Assert.Equal(20, loadedWin.AutoPowerOffMinutes);
+        Assert.True(loadedWin.VoicePromptsEnabled);
+        Assert.False(loadedWin.HardwareEqEnabled);
+        Assert.False(loadedWin.EqBypassed);
+
+        string fallbackPath = Path.Combine(_tempDir, "fallback-v111-profiles.json");
+        await File.WriteAllTextAsync(fallbackPath, v111Json);
+
+        var fallbackStore = new FallbackJsonProfileStore(fallbackPath);
+        IReadOnlyList<UserProfile> fallbackProfiles = await fallbackStore.LoadAllAsync();
+        Assert.Equal("wireless-v111", await fallbackStore.GetActiveProfileIdAsync());
+
+        UserProfile loadedFallback = Assert.Single(fallbackProfiles);
+        Assert.Equal(loadedWin.Id, loadedFallback.Id);
+        Assert.Equal(loadedWin.Name, loadedFallback.Name);
+        Assert.Equal(loadedWin.EqProfile.Name, loadedFallback.EqProfile.Name);
+        Assert.Equal(loadedWin.EqProfile.PreampDb, loadedFallback.EqProfile.PreampDb);
+        Assert.Equal(loadedWin.EqProfile.Bands, loadedFallback.EqProfile.Bands);
+        Assert.Equal(loadedWin.MicDspSettings, loadedFallback.MicDspSettings);
+        Assert.Equal(loadedWin.SpatialMode, loadedFallback.SpatialMode);
+        Assert.Equal(loadedWin.HeSuViWavPath, loadedFallback.HeSuViWavPath);
+        Assert.Equal(loadedWin.SidetoneEnabled, loadedFallback.SidetoneEnabled);
+        Assert.Equal(loadedWin.SidetoneLevelPercent, loadedFallback.SidetoneLevelPercent);
+        Assert.Equal(loadedWin.AutoPowerOffMinutes, loadedFallback.AutoPowerOffMinutes);
+        Assert.Equal(loadedWin.VoicePromptsEnabled, loadedFallback.VoicePromptsEnabled);
+        Assert.Equal(loadedWin.HardwareEqEnabled, loadedFallback.HardwareEqEnabled);
+        Assert.False(loadedFallback.EqBypassed);
     }
 }
