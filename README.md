@@ -83,12 +83,12 @@ All Cloud III models are supported; if you encounter a firmware revision quirk o
 
 ### Option A — Windows Installer (Recommended)
 
-1. Download **`Ungenuity-Setup-v2.0.0-win-x64.exe`** from the [Releases](../../releases) page and run it.
-2. The dark-mode Inno Setup installer installs single-file `Ungenuity.exe`, closes any running tray instance cleanly during upgrades, and **downloads unmodified third-party prerequisites on demand** (only when selected):
-   - **Equalizer APO `1.4.2`** *(SHA-256 verified)* — Launches the official Equalizer APO installer so you can select your Cloud III playback and capture endpoints.
-   - **NirSoft SoundVolumeView (`x64`)** — Extracts the full unmodified package into `{app}\Tools\SoundVolumeView\` for automatic zero-config detection.
-   - **RNNoise VST2 `v1.22`** *(SHA-256 verified)* — Installs the 64-bit VST2 plugin (`rnnoise_mono.dll` / `librnnoise_vst.dll` / `rnnoise_stereo.dll`) into Equalizer APO's `VSTPlugins` folder.
-3. Uninstalling removes `{app}\Tools\SoundVolumeView` while preserving your user profiles in `%AppData%\Ungenuity\`.
+1. Download and run **`Ungenuity-Setup-v2.0.0-win-x64.exe`** from the [Releases](../../releases) page.
+2. Follow the setup wizard — it installs Ungenuity and offers to automatically download and set up the optional audio tools for you:
+   - **Equalizer APO** *(EQ & Mic DSP)* — When its Device Selector opens at the end, check your headset's **Playback** and **Microphone** devices and reboot if prompted.
+   - **SoundVolumeView** *(Spatial Audio switching)* — Set up automatically.
+   - **RNNoise** *(AI mic noise cancellation)* — Set up automatically.
+3. Upgrading or uninstalling later keeps all your saved profiles intact.
 
 ### Option B — Portable ZIP
 
