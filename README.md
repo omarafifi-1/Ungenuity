@@ -190,4 +190,4 @@ Ungenuity is an independent open-source project and is not affiliated with, endo
 
 ## License
 
-Licensed under the [MIT License](LICENCE).
+Licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENCE).
