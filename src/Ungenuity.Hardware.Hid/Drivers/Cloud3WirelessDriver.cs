@@ -29,6 +29,7 @@ public sealed class Cloud3WirelessDriver
     private static readonly TimeSpan DefaultQueryTimeout = TimeSpan.FromMilliseconds(900);
     private static readonly TimeSpan DefaultFallbackPollInterval = TimeSpan.FromSeconds(60);
     private static readonly TimeSpan DefaultSidetoneReadbackDelay = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan DefaultWakeRefreshDelay = TimeSpan.FromMilliseconds(400);
 
     private readonly IHidInterruptTransport _transport;
     private readonly IHidTraceLogger? _traceLogger;
@@ -36,6 +37,7 @@ public sealed class Cloud3WirelessDriver
     private readonly TimeSpan _queryTimeout;
     private readonly TimeSpan _fallbackPollInterval;
     private readonly TimeSpan _sidetoneReadbackDelay;
+    private readonly TimeSpan _wakeRefreshDelay;
     private readonly SemaphoreSlim _lifecycleLock = new(1, 1);
     private readonly Lock _telemetryGate = new();
     private readonly CancellationTokenSource _disposeCts = new();
@@ -43,9 +45,10 @@ public sealed class Cloud3WirelessDriver
     private HidInterruptSession? _session;
     private ushort? _activeProductId;
     private Timer? _pollTimer;
+    private CancellationTokenSource? _wakeRefreshCts;
     private int _connectionState = (int)HeadsetConnectionState.Disconnected;
     private int _lastBatteryPercent = -1;
-    private bool _lastIsCharging;
+    private bool? _lastIsCharging;
     private int _lastSidetoneLevelPercent = -1;
     private int _hardwareMicMuted = -1; // -1 = unknown, 0 = unmuted, 1 = muted
     private int _pollInFlight;
@@ -60,7 +63,8 @@ public sealed class Cloud3WirelessDriver
             traceLogger,
             DefaultQueryTimeout,
             DefaultFallbackPollInterval,
-            DefaultSidetoneReadbackDelay)
+            DefaultSidetoneReadbackDelay,
+            DefaultWakeRefreshDelay)
     {
     }
 
@@ -70,7 +74,8 @@ public sealed class Cloud3WirelessDriver
         IHidTraceLogger? traceLogger = null,
         TimeSpan? queryTimeout = null,
         TimeSpan? fallbackPollInterval = null,
-        TimeSpan? sidetoneReadbackDelay = null)
+        TimeSpan? sidetoneReadbackDelay = null,
+        TimeSpan? wakeRefreshDelay = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
         _traceLogger = traceLogger;
@@ -85,6 +90,12 @@ public sealed class Cloud3WirelessDriver
         if (_sidetoneReadbackDelay < TimeSpan.Zero)
         {
             throw new ArgumentOutOfRangeException(nameof(sidetoneReadbackDelay));
+        }
+
+        _wakeRefreshDelay = wakeRefreshDelay ?? DefaultWakeRefreshDelay;
+        if (_wakeRefreshDelay < TimeSpan.Zero)
+        {
+            throw new ArgumentOutOfRangeException(nameof(wakeRefreshDelay));
         }
 
         _candidateProductIds = BuildCandidateProductIds(preferredProductId);
@@ -242,6 +253,7 @@ public sealed class Cloud3WirelessDriver
 
             _shouldStayConnected = false;
             UnsubscribeWatcherLocked();
+            CancelWakeRefreshSafe();
             StopPollTimerLocked();
             await CloseSessionLockedAsync().ConfigureAwait(false);
             ResetTelemetryOnStandbyOrDisconnect();
@@ -411,6 +423,7 @@ public sealed class Cloud3WirelessDriver
 
         _disposed = true;
         _disposeCts.Cancel();
+        CancelWakeRefreshSafe();
 
         HeadsetConnectionState? stateChangeToRaise = null;
         bool lockAcquired = false;
@@ -422,6 +435,7 @@ public sealed class Cloud3WirelessDriver
 
             _shouldStayConnected = false;
             UnsubscribeWatcherLocked();
+            CancelWakeRefreshSafe();
             StopPollTimerLocked();
             await CloseSessionLockedAsync().ConfigureAwait(false);
             ResetTelemetryOnStandbyOrDisconnect();
@@ -517,6 +531,7 @@ public sealed class Cloud3WirelessDriver
                 return;
             }
 
+            CancelWakeRefreshSafe();
             StopPollTimerLocked();
             ResetTelemetryOnStandbyOrDisconnect();
             stateChangeToRaise = UpdateConnectionState(HeadsetConnectionState.Standby);
@@ -544,6 +559,7 @@ public sealed class Cloud3WirelessDriver
                 return;
             }
 
+            CancelWakeRefreshSafe();
             StopPollTimerLocked();
             await CloseSessionLockedAsync().ConfigureAwait(false);
             ResetTelemetryOnStandbyOrDisconnect();
@@ -588,6 +604,7 @@ public sealed class Cloud3WirelessDriver
                 }
                 else
                 {
+                    CancelWakeRefreshSafe();
                     StopPollTimerSafe();
                     ResetTelemetryOnStandbyOrDisconnect();
                     stateChangeToRaise = UpdateConnectionState(HeadsetConnectionState.Standby);
@@ -595,7 +612,7 @@ public sealed class Cloud3WirelessDriver
                 break;
 
             case Cloud3WirelessPacketBuilder.WirelessEventKind.Battery:
-                if (ConnectionState == HeadsetConnectionState.Standby)
+                if (ConnectionState != HeadsetConnectionState.Connected)
                 {
                     stateChangeToRaise = UpdateConnectionState(HeadsetConnectionState.Connected);
                     StartPollTimerSafe();
@@ -606,6 +623,13 @@ public sealed class Cloud3WirelessDriver
                 break;
 
             case Cloud3WirelessPacketBuilder.WirelessEventKind.Charging:
+                if (ConnectionState != HeadsetConnectionState.Connected)
+                {
+                    stateChangeToRaise = UpdateConnectionState(HeadsetConnectionState.Connected);
+                    StartPollTimerSafe();
+                    wokeFromStandby = true;
+                }
+
                 batteryStatusToRaise = RecordChargingState(parsed.BoolValue);
                 break;
 
@@ -619,21 +643,65 @@ public sealed class Cloud3WirelessDriver
 
         if (wokeFromStandby && !_disposed)
         {
-            _ = Task.Run(() => RefreshTelemetryAfterWakeAsync(_disposeCts.Token));
+            ScheduleWakeTelemetryRefresh();
+        }
+    }
+
+    private void ScheduleWakeTelemetryRefresh()
+    {
+        CancellationTokenSource cts;
+        lock (_telemetryGate)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _wakeRefreshCts?.Cancel();
+            _wakeRefreshCts?.Dispose();
+            cts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+            _wakeRefreshCts = cts;
+        }
+
+        _ = Task.Run(() => RefreshTelemetryAfterWakeAsync(cts.Token));
+    }
+
+    private void CancelWakeRefreshSafe()
+    {
+        lock (_telemetryGate)
+        {
+            _wakeRefreshCts?.Cancel();
+            _wakeRefreshCts?.Dispose();
+            _wakeRefreshCts = null;
         }
     }
 
     private async Task RefreshTelemetryAfterWakeAsync(CancellationToken cancellationToken)
     {
+        try
+        {
+            if (_wakeRefreshDelay > TimeSpan.Zero)
+            {
+                await Task.Delay(_wakeRefreshDelay, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            return;
+        }
+
         HidInterruptSession? session = Volatile.Read(ref _session);
-        if (_disposed || session is null || ConnectionState != HeadsetConnectionState.Connected)
+        if (_disposed || cancellationToken.IsCancellationRequested || session is null || ConnectionState != HeadsetConnectionState.Connected)
         {
             return;
         }
 
         (int? level, BatteryStatus? status, bool? micMute) =
             await QueryInitialTelemetryBestEffortAsync(session, cancellationToken).ConfigureAwait(false);
-        RaiseTelemetryNotifications(level, status, micMute);
+        if (!cancellationToken.IsCancellationRequested && !_disposed)
+        {
+            RaiseTelemetryNotifications(level, status, micMute);
+        }
     }
 
     private async Task<(int? BatteryLevel, BatteryStatus? BatteryStatus, bool? MicMute)> QueryInitialTelemetryBestEffortAsync(
@@ -1020,7 +1088,7 @@ public sealed class Cloud3WirelessDriver
                 return (null, null);
             }
 
-            return (clamped, new BatteryStatus(clamped, _lastIsCharging));
+            return (clamped, new BatteryStatus(clamped, _lastIsCharging ?? false));
         }
     }
 
@@ -1028,7 +1096,7 @@ public sealed class Cloud3WirelessDriver
     {
         lock (_telemetryGate)
         {
-            bool changed = _lastIsCharging != isCharging;
+            bool changed = !_lastIsCharging.HasValue || _lastIsCharging.Value != isCharging;
             _lastIsCharging = isCharging;
             if (!changed || _lastBatteryPercent < 0)
             {
@@ -1060,7 +1128,7 @@ public sealed class Cloud3WirelessDriver
         lock (_telemetryGate)
         {
             _lastBatteryPercent = -1;
-            _lastIsCharging = false;
+            _lastIsCharging = null;
             _lastSidetoneLevelPercent = -1;
         }
 

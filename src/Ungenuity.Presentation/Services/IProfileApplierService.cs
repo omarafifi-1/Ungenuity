@@ -3,7 +3,11 @@ using Ungenuity.Core.Models;
 
 namespace Ungenuity.Presentation.Services;
 
-public sealed record DspApplyResult(bool Succeeded, string? ErrorMessage = null);
+public sealed record DspApplyResult(
+    bool Succeeded,
+    string? ErrorMessage = null,
+    bool IsApoMissing = false,
+    string? RequiredFeatureName = null);
 
 public sealed record HardwareApplyResult(bool Succeeded, string? ErrorMessage = null);
 
@@ -12,7 +16,9 @@ public sealed record ProfileApplyResult(
     string? DspError,
     SpatialSwitchResult? SpatialResult,
     bool HardwareSucceeded,
-    string? HardwareError);
+    string? HardwareError,
+    bool IsApoMissing = false,
+    string? RequiredApoFeatureName = null);
 
 public interface IProfileApplierService
 {

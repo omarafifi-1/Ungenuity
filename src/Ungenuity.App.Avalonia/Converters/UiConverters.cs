@@ -177,3 +177,18 @@ public sealed class BoolToStatusToneConverter : IValueConverter
     public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
         BindingOperations.DoNothing;
 }
+
+public sealed class PrerequisiteStatusToneToPillToneConverter : IValueConverter
+{
+    public object Convert(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        value switch
+        {
+            PrerequisiteStatusTone.Ready => StatusPillTone.Success,
+            PrerequisiteStatusTone.Optional => StatusPillTone.Muted,
+            PrerequisiteStatusTone.Warning => StatusPillTone.Warning,
+            _ => StatusPillTone.Muted,
+        };
+
+    public object ConvertBack(object? value, Type targetType, object? parameter, CultureInfo culture) =>
+        BindingOperations.DoNothing;
+}

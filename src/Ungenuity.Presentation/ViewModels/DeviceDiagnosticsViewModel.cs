@@ -11,8 +11,16 @@ using Ungenuity.Presentation.Services;
 
 namespace Ungenuity.Presentation.ViewModels;
 
+public enum PrerequisiteStatusTone
+{
+    Ready,
+    Optional,
+    Warning,
+}
+
 public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisposable
 {
+    public const string EqualizerApoDownloadUrl = "https://sourceforge.net/projects/equalizerapo/files/1.4.2/";
     private static readonly TimeSpan DefaultSidetoneDebounceDelay = TimeSpan.FromMilliseconds(100);
 
     private readonly IAudioPrerequisitesChecker _prerequisitesChecker;
@@ -22,8 +30,10 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly IUiDispatcher _dispatcher;
     private readonly IFileDialogService? _fileDialogService;
     private readonly IHidTraceLogger? _hidTraceLogger;
+    private readonly IAppSettingsStore? _appSettingsStore;
     private readonly TimeSpan _sidetoneDebounceDelay;
     private readonly Lock _debounceGate = new();
+    private readonly List<string> _rawDiagnosticWarnings = [];
 
     private IHeadsetDriver? _activeDriver;
     private SidetoneGainRange _sidetoneGainRange = SidetoneGainRange.Cloud3WiredDefault;
@@ -41,7 +51,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IUiDispatcher dispatcher,
         TimeSpan? sidetoneDebounceDelay = null,
         IFileDialogService? fileDialogService = null,
-        IHidTraceLogger? hidTraceLogger = null)
+        IHidTraceLogger? hidTraceLogger = null,
+        IAppSettingsStore? appSettingsStore = null)
     {
         _prerequisitesChecker = prerequisitesChecker ?? throw new ArgumentNullException(nameof(prerequisitesChecker));
         _dspConfigWriter = dspConfigWriter ?? throw new ArgumentNullException(nameof(dspConfigWriter));
@@ -50,6 +61,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _fileDialogService = fileDialogService;
         _hidTraceLogger = hidTraceLogger;
+        _appSettingsStore = appSettingsStore;
         _sidetoneDebounceDelay = sidetoneDebounceDelay ?? DefaultSidetoneDebounceDelay;
 
         DiagnosticWarnings = [];
@@ -61,6 +73,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         try
         {
             LaunchOnWindowsStartup = _platformShellService.IsLaunchOnStartupEnabled();
+            StartMinimizedToTray = _appSettingsStore?.Load().StartMinimizedToTray ?? true;
         }
         finally
         {
@@ -133,6 +146,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public partial bool LaunchOnWindowsStartup { get; set; }
 
     [ObservableProperty]
+    public partial bool StartMinimizedToTray { get; set; } = true;
+
+    [ObservableProperty]
+    public partial bool IsApoCurrentlyRequired { get; set; }
+
+    [ObservableProperty]
     public partial bool HidTraceLoggingEnabled { get; set; }
 
     [ObservableProperty]
@@ -172,17 +191,49 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool ShowHeaderBatteryOrStandbyPill => IsStandby || (SupportsBatteryStatus && IsConnected);
     public bool ShowHeaderChargingIcon => !IsStandby && SupportsBatteryStatus && IsConnected && IsCharging;
     public bool ShowHeaderBatteryIcon => !IsStandby && SupportsBatteryStatus && IsConnected && !IsCharging;
-    public bool ShowAddIncludesButton => !HasMasterConfigIncludes;
+    public bool ShowAddIncludesButton => IsEqualizerApoInstalled && !HasMasterConfigIncludes;
+
+    public bool ShowInstallEqualizerApoButton => !IsEqualizerApoInstalled;
 
     public bool IsApoReady => IsEqualizerApoInstalled && HasMasterConfigIncludes;
 
     public bool IsApoInactive => !IsApoReady;
 
-    public string EqualizerApoStatusLabel => IsEqualizerApoInstalled ? "Installed" : "Missing";
+    public string EqualizerApoStatusLabel => IsEqualizerApoInstalled
+        ? "Installed"
+        : !IsApoCurrentlyRequired
+            ? "Not Installed (Optional)"
+            : "Not Installed";
 
-    public string MasterIncludesStatusLabel => HasMasterConfigIncludes ? "Hooked" : "Action Needed";
+    public PrerequisiteStatusTone EqualizerApoStatusTone => IsEqualizerApoInstalled
+        ? PrerequisiteStatusTone.Ready
+        : !IsApoCurrentlyRequired
+            ? PrerequisiteStatusTone.Optional
+            : PrerequisiteStatusTone.Warning;
 
-    public string RnNoiseStatusLabel => IsRnNoisePluginInstalled ? "Ready" : "Missing";
+    public string MasterIncludesStatusLabel => HasMasterConfigIncludes
+        ? "Hooked"
+        : !IsEqualizerApoInstalled && !IsApoCurrentlyRequired
+            ? "Optional"
+            : "Action Needed";
+
+    public PrerequisiteStatusTone MasterIncludesStatusTone => HasMasterConfigIncludes
+        ? PrerequisiteStatusTone.Ready
+        : !IsEqualizerApoInstalled && !IsApoCurrentlyRequired
+            ? PrerequisiteStatusTone.Optional
+            : PrerequisiteStatusTone.Warning;
+
+    public string RnNoiseStatusLabel => IsRnNoisePluginInstalled
+        ? "Ready"
+        : !IsEqualizerApoInstalled && !IsApoCurrentlyRequired
+            ? "Optional"
+            : "Missing";
+
+    public PrerequisiteStatusTone RnNoiseStatusTone => IsRnNoisePluginInstalled
+        ? PrerequisiteStatusTone.Ready
+        : !IsEqualizerApoInstalled && !IsApoCurrentlyRequired
+            ? PrerequisiteStatusTone.Optional
+            : PrerequisiteStatusTone.Warning;
 
     public string SoundVolumeViewStatusLabel => IsSoundVolumeViewAvailable ? "Ready" : "Missing";
 
@@ -657,15 +708,39 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         IsSoundVolumeViewAvailable = status.IsSoundVolumeViewAvailable;
         SoundVolumeViewPathDisplay = status.SoundVolumeViewPath ?? "Not found";
 
-        DiagnosticWarnings.Clear();
+        _rawDiagnosticWarnings.Clear();
         foreach (string warning in status.Warnings)
         {
+            _rawDiagnosticWarnings.Add(warning);
+        }
+
+        RebuildVisibleDiagnosticWarnings();
+        OnPropertyChanged(nameof(ShowAddIncludesButton));
+        OnPropertyChanged(nameof(ShowInstallEqualizerApoButton));
+        NotifyDiagnosticsSummaryPresentation();
+    }
+
+    private void RebuildVisibleDiagnosticWarnings()
+    {
+        bool suppressOptionalApoWarnings = !IsEqualizerApoInstalled && !IsApoCurrentlyRequired;
+        DiagnosticWarnings.Clear();
+        foreach (string warning in _rawDiagnosticWarnings)
+        {
+            if (suppressOptionalApoWarnings && IsOptionalApoWarning(warning))
+            {
+                continue;
+            }
+
             DiagnosticWarnings.Add(warning);
         }
 
-        OnPropertyChanged(nameof(ShowAddIncludesButton));
-        NotifyDiagnosticsSummaryPresentation();
+        OnPropertyChanged(nameof(DiagnosticSummaryText));
     }
+
+    private static bool IsOptionalApoWarning(string warning) =>
+        warning.Contains("Equalizer APO was not found", StringComparison.OrdinalIgnoreCase) ||
+        warning.Contains("Master config", StringComparison.OrdinalIgnoreCase) ||
+        warning.Contains("RNNoise VST2 DLL", StringComparison.OrdinalIgnoreCase);
 
     public string BuildDiagnosticsReport()
     {
@@ -691,6 +766,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             }
         }
         return sb.ToString().TrimEnd();
+    }
+
+    [RelayCommand]
+    private void OpenEqualizerApoDownload()
+    {
+        _platformShellService.TryOpenUrl(EqualizerApoDownloadUrl);
     }
 
     [RelayCommand]
@@ -880,6 +961,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(PowerStateDisplay));
         OnPropertyChanged(nameof(IsBatteryLow));
         OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
         OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
@@ -892,6 +974,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(PowerStateDisplay));
         OnPropertyChanged(nameof(IsBatteryLow));
         OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
         OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
@@ -902,6 +985,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyLabel));
         OnPropertyChanged(nameof(HeaderBatteryOrStandbyToolTip));
         OnPropertyChanged(nameof(BatteryStatusDisplay));
+        OnPropertyChanged(nameof(PowerStateDisplay));
         OnPropertyChanged(nameof(IsBatteryLow));
         OnPropertyChanged(nameof(ExplicitBatteryPillLabel));
         OnPropertyChanged(nameof(ExplicitBatteryCardLabel));
@@ -930,8 +1014,19 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         NotifyConnectionAndBatteryPresentation();
     }
 
-    partial void OnIsEqualizerApoInstalledChanged(bool value) =>
+    partial void OnIsEqualizerApoInstalledChanged(bool value)
+    {
+        OnPropertyChanged(nameof(ShowAddIncludesButton));
+        OnPropertyChanged(nameof(ShowInstallEqualizerApoButton));
+        RebuildVisibleDiagnosticWarnings();
         NotifyDiagnosticsSummaryPresentation();
+    }
+
+    partial void OnIsApoCurrentlyRequiredChanged(bool value)
+    {
+        RebuildVisibleDiagnosticWarnings();
+        NotifyDiagnosticsSummaryPresentation();
+    }
 
     partial void OnEqualizerApoPathDisplayChanged(string value) =>
         OnPropertyChanged(nameof(CanOpenEqualizerApoConfigurator));
@@ -1038,7 +1133,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
         try
         {
-            _platformShellService.SetLaunchOnStartupEnabled(value);
+            _platformShellService.SetLaunchOnStartupEnabled(value, StartMinimizedToTray);
         }
         catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
         {
@@ -1054,7 +1149,38 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
             StatusReporter?.Invoke(
                 "Startup Setting Error",
-                $"Failed to update Windows startup setting: {ex.Message}",
+                $"Failed to update startup setting: {ex.Message}",
+                true);
+        }
+    }
+
+    partial void OnStartMinimizedToTrayChanged(bool value)
+    {
+        if (_suppressStartupWrites)
+        {
+            return;
+        }
+
+        if (_appSettingsStore is not null)
+        {
+            AppSettings current = _appSettingsStore.Load();
+            _appSettingsStore.Save(current with { StartMinimizedToTray = value });
+        }
+
+        if (!LaunchOnWindowsStartup || !_platformShellService.SupportsLaunchOnStartup)
+        {
+            return;
+        }
+
+        try
+        {
+            _platformShellService.SetLaunchOnStartupEnabled(enabled: true, startMinimized: value);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or SecurityException or IOException or InvalidOperationException)
+        {
+            StatusReporter?.Invoke(
+                "Startup Setting Error",
+                $"Failed to update startup arguments: {ex.Message}",
                 true);
         }
     }
@@ -1302,9 +1428,14 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     {
         OnPropertyChanged(nameof(IsApoReady));
         OnPropertyChanged(nameof(IsApoInactive));
+        OnPropertyChanged(nameof(ShowAddIncludesButton));
+        OnPropertyChanged(nameof(ShowInstallEqualizerApoButton));
         OnPropertyChanged(nameof(EqualizerApoStatusLabel));
+        OnPropertyChanged(nameof(EqualizerApoStatusTone));
         OnPropertyChanged(nameof(MasterIncludesStatusLabel));
+        OnPropertyChanged(nameof(MasterIncludesStatusTone));
         OnPropertyChanged(nameof(RnNoiseStatusLabel));
+        OnPropertyChanged(nameof(RnNoiseStatusTone));
         OnPropertyChanged(nameof(SoundVolumeViewStatusLabel));
         OnPropertyChanged(nameof(CanOpenEqualizerApoConfigurator));
         OnPropertyChanged(nameof(DiagnosticSummaryText));

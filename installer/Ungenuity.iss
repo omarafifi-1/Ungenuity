@@ -14,7 +14,7 @@
 ;      (or pass -EqApoSha256 <hash> to scripts\build-release.ps1).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.0.0"
+  #define MyAppVersion "2.1.0"
 #endif
 
 #ifndef EqApoSha256
@@ -55,9 +55,8 @@ ArchiveExtraction=full
 SetupIconFile=..\src\Ungenuity.App.Avalonia\Assets\Icons\ungenuity.ico
 UninstallDisplayIcon={app}\{#MyAppExeName}
 UninstallDisplayName={#MyAppName}
-CloseApplications=yes
+CloseApplications=force
 CloseApplicationsFilter=*.exe
-AppMutex=Local\Ungenuity.SingleInstance.Mutex
 OutputDir=..\artifacts\release
 OutputBaseFilename=Ungenuity-Setup-v{#MyAppVersion}-win-x64
 Compression=lzma2/ultra64
@@ -87,11 +86,11 @@ Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: de
 
 [Registry]
 ; Matches AvaloniaPlatformShellService (HKCU\Software\Microsoft\Windows\CurrentVersion\Run, value "Ungenuity")
-Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Ungenuity"; ValueData: """{app}\{#MyAppExeName}"""; Flags: uninsdeletevalue; Tasks: startup
+Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: string; ValueName: "Ungenuity"; ValueData: """{app}\{#MyAppExeName}"" --minimized"; Flags: uninsdeletevalue; Tasks: startup
 
 [Run]
 Filename: "{tmp}\EqualizerAPO-x64-1.4.2.exe"; Description: "Run Equalizer APO 1.4.2 installer"; Flags: waituntilterminated skipifsilent; Check: ShouldRunEqualizerApoInstaller
-Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runasoriginaluser
 
 [UninstallDelete]
 ; Clean up SoundVolumeView on uninstall, but preserve user profiles in %AppData%\Ungenuity\
@@ -438,6 +437,55 @@ begin
       if Choice <> IDRETRY then
         Done := True;
     end;
+  end;
+end;
+
+function IsUngenuityRunning(): Boolean;
+var
+  ResultCode: Integer;
+begin
+  Result := False;
+  if Exec(
+       ExpandConstant('{sys}\cmd.exe'),
+       '/C tasklist /FI "IMAGENAME eq {#MyAppExeName}" /NH | find /I "{#MyAppExeName}"',
+       '',
+       SW_HIDE,
+       ewWaitUntilTerminated,
+       ResultCode) then
+  begin
+    Result := (ResultCode = 0);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Attempt: Integer;
+  ResultCode: Integer;
+begin
+  Result := '';
+
+  // Allow any running instance (such as an in-app updater) up to 2.5s to dispose HID handles and exit cleanly.
+  for Attempt := 1 to 10 do
+  begin
+    if not IsUngenuityRunning() then
+      Exit;
+
+    Log(Format('Waiting for {#MyAppExeName} to exit (attempt %d/10)...', [Attempt]));
+    Sleep(250);
+  end;
+
+  if IsUngenuityRunning() then
+  begin
+    Log('{#MyAppExeName} is still running after 2.5s grace period; terminating with taskkill.');
+    Exec(
+      ExpandConstant('{sys}\taskkill.exe'),
+      '/IM {#MyAppExeName} /F',
+      '',
+      SW_HIDE,
+      ewWaitUntilTerminated,
+      ResultCode);
+    Log(Format('taskkill /IM {#MyAppExeName} /F exited with code %d.', [ResultCode]));
+    Sleep(300);
   end;
 end;
 

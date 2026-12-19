@@ -2,6 +2,16 @@
 
 All notable changes to **Ungenuity** are documented in this file.
 
+## [2.1.0] - 2026-12-19
+
+### Added
+- **Optional Equalizer APO Support:** Added centralized `ApoRequirementPolicy` detection so users on onboard Hardware EQ headsets (such as HyperX Cloud III S Wireless) or non-APO profiles no longer see alarming missing-APO errors. Equalizer APO config writes and error notifications are silently suppressed when APO is absent and unused, `Settings & Setup` displays a neutral `Not Installed (Optional)` status (with an optional install link), and a single non-spammy inline notice appears only when an APO-dependent feature (Software EQ, RNNoise/Mic DSP, or HeSuVi) is actively enabled.
+- **Silent / Minimized Auto-Startup (`--minimized`):** Added a persisted `Start minimized to system tray` setting (enabled by default) directly beneath `Launch on Startup`, updating both Windows (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`) and Linux (`.desktop` autostart) entries to append `--minimized` when active. Launching with `--minimized` runs headlessly in the system tray (`ShutdownMode.OnExplicitShutdown`) with lazy `MainWindow` creation and zero login window or taskbar flash.
+- **In-App GitHub Releases Update Checker & Safe Updater:** Added `IUpdateService` / `GitHubUpdateService` to check `releases/latest` automatically (~10s after startup, toggleable) or manually from `Settings & Setup`, with persisted `SkippedUpdateVersion` support. Installed Windows builds download the setup `.exe` and `SHA256SUMS.txt` into `%TEMP%\UngenuityUpdate\`, show a high-contrast progress bar with live MB/percent/phase labels (`Downloading`, `Verifying SHA-256 checksum...`, `Verified. Launching installer...`), verify the SHA-256 hash before launching with `/SILENT /CLOSEAPPLICATIONS /FORCECLOSEAPPLICATIONS /NORESTART`, and exit cleanly for seamless in-place upgrades (`CloseApplications=force` + `PrepareToInstall` grace-period handling in `Ungenuity.iss`). Portable and Linux builds fall back to opening the release URL in the default browser.
+
+### Fixed
+- **HyperX Cloud III S Wireless "Power State" Recovery:** Fixed Dashboard `Power State` remaining stuck on `Reading...` after switching from Bluetooth back to 2.4 GHz Adapter mode while the dongle remained plugged in. Added missing `PowerStateDisplay` `PropertyChanged` notifications in `DeviceDiagnosticsViewModel`, separated battery percent and charging telemetry reads on reconnect, and updated both `Cloud3SWirelessDriver` and `Cloud3WirelessDriver` with nullable charging state tracking and debounced (`400 ms`) in-band wake re-queries.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added

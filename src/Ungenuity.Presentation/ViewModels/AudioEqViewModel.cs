@@ -57,6 +57,8 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 
     public Action<string, string, bool>? StatusReporter { get; set; }
 
+    public Action<string>? ApoMissingReporter { get; set; }
+
     [ObservableProperty]
     public partial double PlaybackVolumePercent { get; set; }
 
@@ -402,10 +404,17 @@ public sealed partial class AudioEqViewModel : ObservableObject, IDisposable
 
         if (!result.Succeeded)
         {
-            ReportStatus(
-                "Equalizer APO Write Failed",
-                result.ErrorMessage ?? "Unable to write playback EQ config. Ensure Equalizer APO config folder is writable.",
-                isError: true);
+            if (result.IsApoMissing)
+            {
+                _dispatcher.Invoke(() => ApoMissingReporter?.Invoke(result.RequiredFeatureName ?? "Software EQ"));
+            }
+            else
+            {
+                ReportStatus(
+                    "Equalizer APO Write Failed",
+                    result.ErrorMessage ?? "Unable to write playback EQ config. Ensure Equalizer APO config folder is writable.",
+                    isError: true);
+            }
         }
 
         if (syncHardwareEq && hardwareEqActive && HardwareEqProfileSync is not null)

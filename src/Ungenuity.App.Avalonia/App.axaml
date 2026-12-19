@@ -24,6 +24,7 @@
       <conv:BoolToStatusToneConverter x:Key="BoolToPrereqToneConverter" TrueTone="Success" FalseTone="Warning" />
       <conv:BoolToStatusToneConverter x:Key="BoolToActiveToneConverter" TrueTone="Info" FalseTone="Muted" />
       <conv:BoolToStatusToneConverter x:Key="BoolToEnabledToneConverter" TrueTone="Success" FalseTone="Muted" />
+      <conv:PrerequisiteStatusToneToPillToneConverter x:Key="PrerequisiteToneConverter" />
     </ResourceDictionary>
   </Application.Resources>
 
