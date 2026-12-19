@@ -53,6 +53,24 @@ public static class AvaloniaCompositionRoot
         RegisterFallbackPlatformServices(services, allowHidDiscovery: !forceFallbackPlatform, fallbackProfileStorePath);
 #endif
 
+        services.AddSingleton<IAppSettingsStore>(_ =>
+        {
+            string? settingsPath = null;
+            if (!string.IsNullOrWhiteSpace(fallbackProfileStorePath))
+            {
+                string? dir = Path.GetDirectoryName(Path.GetFullPath(fallbackProfileStorePath));
+                if (!string.IsNullOrWhiteSpace(dir))
+                {
+                    settingsPath = Path.Combine(dir, "settings.json");
+                }
+            }
+
+            return new JsonAppSettingsStore(settingsPath);
+        });
+        services.AddSingleton<IUpdateService>(_ => forceFallbackPlatform
+            ? new NoOpUpdateService(GitHubUpdateService.ResolveCurrentVersion())
+            : new GitHubUpdateService());
+
         // Platform-agnostic Avalonia UI adapters & shared Presentation services/ViewModels
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
         services.AddSingleton<IPeakMeterTimer, AvaloniaPeakMeterTimer>();
@@ -62,11 +80,20 @@ public static class AvaloniaCompositionRoot
             requestShowWindow,
             requestExitApplication,
             enableWindowsStartup: useWindowsLiveServices));
-        services.AddSingleton<IProfileApplierService, ProfileApplierService>();
+        services.AddSingleton<IProfileApplierService>(sp => new ProfileApplierService(
+            sp.GetRequiredService<IDspConfigWriter>(),
+            sp.GetRequiredService<ISpatialAudioService>(),
+            sp.GetRequiredService<IAudioPrerequisitesChecker>()));
 
         services.AddSingleton<AudioEqViewModel>();
         services.AddSingleton<SpatialAudioViewModel>();
         services.AddSingleton<MicrophoneViewModel>();
+        services.AddSingleton(sp => new UpdateViewModel(
+            sp.GetRequiredService<IUpdateService>(),
+            sp.GetRequiredService<IAppSettingsStore>(),
+            sp.GetRequiredService<IPlatformShellService>(),
+            sp.GetRequiredService<IUiDispatcher>(),
+            startupCheckDelay: forceFallbackPlatform ? Timeout.InfiniteTimeSpan : null));
         services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
             sp.GetRequiredService<IAudioPrerequisitesChecker>(),
             sp.GetRequiredService<IDspConfigWriter>(),
@@ -74,7 +101,8 @@ public static class AvaloniaCompositionRoot
             sp.GetRequiredService<IProfileApplierService>(),
             sp.GetRequiredService<IUiDispatcher>(),
             fileDialogService: sp.GetRequiredService<IFileDialogService>(),
-            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>()));
+            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>(),
+            appSettingsStore: sp.GetRequiredService<IAppSettingsStore>()));
         services.AddSingleton(sp => new MainViewModel(
             sp.GetRequiredService<IHeadsetDriver>(),
             sp.GetRequiredService<IProfileStore>(),
@@ -86,7 +114,8 @@ public static class AvaloniaCompositionRoot
             sp.GetRequiredService<MicrophoneViewModel>(),
             sp.GetRequiredService<DeviceDiagnosticsViewModel>(),
             driverDiscovery: sp.GetRequiredService<IHeadsetDriverDiscovery>(),
-            platformShell: sp.GetRequiredService<IPlatformShellService>())
+            platformShell: sp.GetRequiredService<IPlatformShellService>(),
+            updates: sp.GetRequiredService<UpdateViewModel>())
         {
             MicrophoneTabIndex = 2,
         });

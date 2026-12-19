@@ -54,7 +54,9 @@ public sealed class WindowsStartupService
         }
     }
 
-    public void SetEnabled(bool enabled)
+    public void SetEnabled(bool enabled) => SetEnabled(enabled, startMinimized: false);
+
+    public void SetEnabled(bool enabled, bool startMinimized)
     {
         using RegistryKey key = Registry.CurrentUser.CreateSubKey(_runRegistrySubKey, writable: true)
             ?? throw new InvalidOperationException($"Unable to open HKCU\\{_runRegistrySubKey}.");
@@ -68,7 +70,10 @@ public sealed class WindowsStartupService
                 throw new InvalidOperationException("Cannot register Windows startup because the application executable path could not be resolved.");
             }
 
-            key.SetValue(ValueName, $"\"{_executablePath}\"", RegistryValueKind.String);
+            string command = startMinimized
+                ? $"\"{_executablePath}\" --minimized"
+                : $"\"{_executablePath}\"";
+            key.SetValue(ValueName, command, RegistryValueKind.String);
         }
         else
         {

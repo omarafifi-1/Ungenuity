@@ -70,40 +70,81 @@ public sealed class App : Application
                 return;
             }
 
+            desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
+
             _serviceProvider = AvaloniaCompositionRoot.BuildServiceProvider(
                 hidTraceEnabled: options.EnableHidTrace,
                 topLevelProvider: () => _mainWindow,
                 requestShowWindow: BringWindowToFront,
                 requestExitApplication: () =>
                 {
-                    if (_mainWindow is not null)
+                    void ShutdownOnUi()
                     {
-                        _mainWindow.MinimizeToTrayOnClose = false;
+                        if (_mainWindow is not null)
+                        {
+                            _mainWindow.MinimizeToTrayOnClose = false;
+                        }
+
+                        desktop.Shutdown(0);
                     }
 
-                    desktop.Shutdown(0);
+                    if (Dispatcher.UIThread.CheckAccess())
+                    {
+                        ShutdownOnUi();
+                    }
+                    else
+                    {
+                        Dispatcher.UIThread.Post(ShutdownOnUi);
+                    }
                 });
 
             _uiDispatcher = _serviceProvider.GetRequiredService<IUiDispatcher>();
             _mainViewModel = _serviceProvider.GetRequiredService<MainViewModel>();
-            _mainWindow = _serviceProvider.GetRequiredService<MainWindow>();
-            _mainWindow.Icon = AvaloniaTrayIconFactory.CreateAppWindowIcon(this);
-            _mainWindow.MinimizeToTrayOnClose = true;
             _trayService = new AvaloniaTrayService(
                 this,
                 _mainViewModel,
-                _mainWindow,
+                () => _mainWindow,
                 _serviceProvider.GetRequiredService<IPlatformShellService>());
-            desktop.MainWindow = _mainWindow;
+
             desktop.ShutdownRequested += OnDesktopShutdownRequested;
             desktop.Exit += OnDesktopExit;
 
+            if (!options.StartMinimized)
+            {
+                desktop.MainWindow = EnsureMainWindowCreated();
+            }
+
             s_singleInstanceCoordinator?.StartListening(_uiDispatcher, BringWindowToFront);
 
-            Dispatcher.UIThread.Post(() => _ = RunPostShowInitializationAsync(), DispatcherPriority.Loaded);
+            Dispatcher.UIThread.Post(() => _ = RunPostShowInitializationAsync(), DispatcherPriority.Background);
         }
 
         base.OnFrameworkInitializationCompleted();
+    }
+
+    private MainWindow EnsureMainWindowCreated()
+    {
+        if (_mainWindow is not null)
+        {
+            return _mainWindow;
+        }
+
+        if (_serviceProvider is null)
+        {
+            throw new InvalidOperationException("Application service provider is not initialized.");
+        }
+
+        MainWindow window = _serviceProvider.GetRequiredService<MainWindow>();
+        window.Icon = AvaloniaTrayIconFactory.CreateAppWindowIcon(this);
+        window.MinimizeToTrayOnClose = true;
+        _mainWindow = window;
+
+        if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop && desktop.MainWindow is null)
+        {
+            desktop.MainWindow = window;
+        }
+
+        return window;
     }
 
     private async Task RunPostShowInitializationAsync()
@@ -156,43 +197,44 @@ public sealed class App : Application
 
     private void BringWindowToFront()
     {
-        if (_mainWindow is null || _isExiting)
+        if (_isExiting)
         {
             return;
         }
 
         void ActivateOnUi()
         {
-            if (_mainWindow is null || _isExiting)
+            if (_isExiting || _serviceProvider is null)
             {
                 return;
             }
 
-            _mainWindow.ShowInTaskbar = true;
+            MainWindow window = EnsureMainWindowCreated();
+            window.ShowInTaskbar = true;
 
-            if (_mainWindow.WindowState == WindowState.Minimized)
+            if (window.WindowState == WindowState.Minimized)
             {
-                _mainWindow.WindowState = WindowState.Normal;
+                window.WindowState = WindowState.Normal;
             }
 
-            if (!_mainWindow.IsVisible)
+            if (!window.IsVisible)
             {
-                _mainWindow.Show();
+                window.Show();
             }
 
             if (OperatingSystem.IsWindows())
             {
-                bool previousTopmost = _mainWindow.Topmost;
-                _mainWindow.Topmost = true;
-                _mainWindow.Activate();
-                _mainWindow.Topmost = previousTopmost;
+                bool previousTopmost = window.Topmost;
+                window.Topmost = true;
+                window.Activate();
+                window.Topmost = previousTopmost;
             }
             else
             {
-                _mainWindow.Activate();
+                window.Activate();
             }
 
-            _mainWindow.Focus();
+            window.Focus();
         }
 
         if (_uiDispatcher is not null)

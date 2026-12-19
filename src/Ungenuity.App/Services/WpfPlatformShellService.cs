@@ -29,6 +29,9 @@ public sealed class WpfPlatformShellService : IPlatformShellService
 
     public void SetLaunchOnStartupEnabled(bool enabled) => _windowsStartupService.SetEnabled(enabled);
 
+    public void SetLaunchOnStartupEnabled(bool enabled, bool startMinimized) =>
+        _windowsStartupService.SetEnabled(enabled, startMinimized);
+
     public Task CopyTextToClipboardAsync(string text, CancellationToken cancellationToken = default)
     {
         if (cancellationToken.IsCancellationRequested || string.IsNullOrEmpty(text))

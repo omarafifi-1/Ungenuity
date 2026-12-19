@@ -49,6 +49,8 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
     public Action<string, string, bool>? StatusReporter { get; set; }
 
+    public Action<string>? ApoMissingReporter { get; set; }
+
     [ObservableProperty]
     public partial double MicVolumePercent { get; set; }
 
@@ -585,10 +587,17 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
         if (!result.Succeeded)
         {
-            ReportStatus(
-                "Equalizer APO Write Failed",
-                result.ErrorMessage ?? "Unable to write microphone DSP config.",
-                isError: true);
+            if (result.IsApoMissing)
+            {
+                _dispatcher.Invoke(() => ApoMissingReporter?.Invoke(result.RequiredFeatureName ?? "Microphone DSP"));
+            }
+            else
+            {
+                ReportStatus(
+                    "Equalizer APO Write Failed",
+                    result.ErrorMessage ?? "Unable to write microphone DSP config.",
+                    isError: true);
+            }
         }
     }
 

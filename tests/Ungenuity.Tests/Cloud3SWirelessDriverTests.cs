@@ -323,6 +323,137 @@ public sealed class Cloud3SWirelessDriverTests
         Assert.Equal(100, await driver.GetSidetoneLevelAsync());
     }
 
+    [Fact]
+    public async Task InBandBluetoothToAdapterReconnect_RequeriesBatteryAndCharging_AndRaisesBatteryStatusWhenDischarging()
+    {
+        var stream = new FakeInterruptStream(maxIn: 65, maxOut: 65);
+        int batteryQueriesAfterStandby = 0;
+        int chargingQueriesAfterStandby = 0;
+        bool inPostStandbyPhase = false;
+        int currentBattery = 80;
+        byte currentCharging = 0x00;
+
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[3] != Cloud3SWirelessPacketBuilder.RwGet)
+            {
+                return;
+            }
+
+            switch (frame[5])
+            {
+                case Cloud3SWirelessPacketBuilder.CommandGetLink:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x02, 0x02]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery:
+                    if (inPostStandbyPhase)
+                    {
+                        Interlocked.Increment(ref batteryQueriesAfterStandby);
+                    }
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, (byte)currentBattery]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetCharging:
+                    if (inPostStandbyPhase)
+                    {
+                        Interlocked.Increment(ref chargingQueriesAfterStandby);
+                    }
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x48, currentCharging]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x04, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0x00]);
+                    break;
+            }
+        };
+
+        var transport = new FakeInterruptTransport { CurrentStream = stream, IsPresent = true };
+        await using var driver = new Cloud3SWirelessDriver(
+            transport,
+            queryTimeout: TimeSpan.FromMilliseconds(300),
+            interWriteDelay: TimeSpan.Zero,
+            fallbackPollInterval: Timeout.InfiniteTimeSpan,
+            wakeRefreshDelay: TimeSpan.FromMilliseconds(30));
+
+        await driver.ConnectAsync();
+        Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
+
+        var standbyTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var reconnectBatteryStatusTcs = new TaskCompletionSource<BatteryStatus>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        driver.ConnectionStateChanged += (_, state) =>
+        {
+            if (state == HeadsetConnectionState.Standby)
+            {
+                standbyTcs.TrySetResult(true);
+            }
+        };
+        driver.BatteryStatusChanged += (_, status) =>
+        {
+            if (inPostStandbyPhase && status.Percent == 51 && !status.IsCharging)
+            {
+                reconnectBatteryStatusTcs.TrySetResult(status);
+            }
+        };
+
+        // Transition explicitly to Standby via Battery 0xFF reply (dongle stays plugged in, RF link drops)
+        inPostStandbyPhase = true;
+        currentBattery = 51;
+        currentCharging = 0x00; // discharging!
+
+        stream.OnWriteAction = frame =>
+        {
+            if (frame[3] != Cloud3SWirelessPacketBuilder.RwGet)
+            {
+                return;
+            }
+
+            switch (frame[5])
+            {
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery when !standbyTcs.Task.IsCompleted:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, 0xFF]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetBattery:
+                    Interlocked.Increment(ref batteryQueriesAfterStandby);
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x06, (byte)currentBattery]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetCharging:
+                    Interlocked.Increment(ref chargingQueriesAfterStandby);
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x48, currentCharging]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetMicMute:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x04, 0x00]);
+                    break;
+                case Cloud3SWirelessPacketBuilder.CommandGetSidetoneLevel:
+                    stream.EnqueueInputReport([0x0C, 0x02, 0x03, 0x01, 0x00, 0x45, 0x00]);
+                    break;
+            }
+        };
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() => driver.GetBatteryPercentAsync());
+        Assert.Equal(HeadsetConnectionState.Standby, driver.ConnectionState);
+
+        // Now simulate switching back to 2.4 GHz Adapter mode via unsolicited battery event (0x0D 0x02 0x03 0x00 0x01 51)
+        stream.EnqueueInputReport([0x0D, 0x02, 0x03, 0x00, 0x01, 51]);
+
+        BatteryStatus recoveredStatus = await reconnectBatteryStatusTcs.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        Assert.Equal(51, recoveredStatus.Percent);
+        Assert.False(recoveredStatus.IsCharging);
+        Assert.Equal(HeadsetConnectionState.Connected, driver.ConnectionState);
+
+        // Give debounced wake refresh a moment to complete both battery and charging queries
+        var deadline = DateTime.UtcNow.AddSeconds(2);
+        while ((Volatile.Read(ref batteryQueriesAfterStandby) == 0 || Volatile.Read(ref chargingQueriesAfterStandby) == 0) &&
+               DateTime.UtcNow < deadline)
+        {
+            await Task.Delay(15);
+        }
+
+        Assert.True(Volatile.Read(ref batteryQueriesAfterStandby) >= 1, "Expected wake refresh to re-query battery.");
+        Assert.True(Volatile.Read(ref chargingQueriesAfterStandby) >= 1, "Expected wake refresh to re-query charging status.");
+    }
+
     private sealed class FakeInterruptTransport : IHidInterruptTransport
     {
         public event EventHandler? DevicesChanged;

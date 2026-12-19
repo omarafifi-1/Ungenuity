@@ -63,6 +63,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _suppressDirtyTracking;
     private bool _isWindowVisible;
     private int? _microphoneTabIndex;
+    private string? _lastNotifiedMissingApoFeature;
     private bool _initialized;
     private bool _disposed;
 
@@ -78,7 +79,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DeviceDiagnosticsViewModel deviceDiagnostics,
         Func<IReadOnlyList<UserProfile>>? defaultProfilesFactory = null,
         IHeadsetDriverDiscovery? driverDiscovery = null,
-        IPlatformShellService? platformShell = null)
+        IPlatformShellService? platformShell = null,
+        UpdateViewModel? updates = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
         _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
@@ -92,6 +94,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _defaultProfilesFactory = defaultProfilesFactory ?? UserProfile.CreateDefaultProfiles;
         _driverDiscovery = driverDiscovery;
         _platformShell = platformShell;
+        Updates = updates ?? new UpdateViewModel(
+            new NoOpUpdateService(),
+            new JsonAppSettingsStore(Path.Combine(Path.GetTempPath(), $"ungenuity-noop-settings-{Guid.NewGuid():N}.json")),
+            platformShell ?? new NoOpPlatformShellService(),
+            dispatcher,
+            startupCheckDelay: Timeout.InfiniteTimeSpan);
         _lastObservedConnectionState = _activeDriver.ConnectionState;
 
         Profiles = [];
@@ -106,6 +114,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public SpatialAudioViewModel SpatialAudio { get; }
     public MicrophoneViewModel Microphone { get; }
     public DeviceDiagnosticsViewModel DeviceDiagnostics { get; }
+    public UpdateViewModel Updates { get; }
+
+    public bool ShowSoftwareEqApoNotice =>
+        !DeviceDiagnostics.IsEqualizerApoInstalled &&
+        ApoRequirementPolicy.IsSoftwareEqRequired(
+            AudioEq.ToEqProfile("Active"),
+            AudioEq.IsEqBypassed,
+            DeviceDiagnostics.HardwareEqEnabled,
+            DeviceDiagnostics.Capabilities);
+
+    public bool ShowMicDspApoNotice =>
+        !DeviceDiagnostics.IsEqualizerApoInstalled &&
+        ApoRequirementPolicy.IsMicDspRequired(Microphone.ToMicDspSettings());
 
     public ObservableCollection<UserProfile> Profiles { get; }
     public ObservableCollection<ProfileMenuItemViewModel> TrayProfileItems { get; }
@@ -260,6 +281,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 RebuildTrayProfileItems();
                 UpdateDriverPresentation();
                 DeviceDiagnostics.RefreshDiagnostics();
+                UpdateApoRequirementPresentation();
                 HasUnsavedChanges = false;
                 DeleteProfileCommand.NotifyCanExecuteChanged();
                 NotifyEqStatusPresentation();
@@ -283,6 +305,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             await ApplyProfileAndSurfaceResultAsync(initialProfile, cancellationToken).ConfigureAwait(false);
         }
+
+        Updates.ScheduleStartupUpdateCheck();
     }
 
     public int? MicrophoneTabIndex
@@ -739,10 +763,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
             if (!result.DspSucceeded)
             {
-                ShowStatusBanner(
-                    "Equalizer APO Write Failed",
-                    result.DspError ?? "Unable to write Equalizer APO configuration files.",
-                    isError: true);
+                if (result.IsApoMissing)
+                {
+                    ReportApoMissingOnce(result.RequiredApoFeatureName ?? "Software DSP");
+                }
+                else
+                {
+                    ShowStatusBanner(
+                        "Equalizer APO Write Failed",
+                        result.DspError ?? "Unable to write Equalizer APO configuration files.",
+                        isError: true);
+                }
             }
             else if (!result.HardwareSucceeded)
             {
@@ -812,6 +843,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         SpatialAudio.LoadFromProfile(profile.SpatialMode, profile.HeSuViWavPath);
         Microphone.LoadFromProfile(profile.MicDspSettings);
         DeviceDiagnostics.LoadFromProfile(profile);
+        UpdateApoRequirementPresentation();
         NotifyEqStatusPresentation();
     }
 
@@ -821,8 +853,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AudioEq.IsHardwareEqActiveProvider = IsHardwareEqActiveForConnectedDriver;
         AudioEq.HardwareEqProfileSync = SyncHardwareEqProfileAsync;
         AudioEq.StatusReporter = ShowStatusBanner;
+        AudioEq.ApoMissingReporter = ReportApoMissingOnce;
         Microphone.StatusReporter = ShowStatusBanner;
+        Microphone.ApoMissingReporter = ReportApoMissingOnce;
         DeviceDiagnostics.StatusReporter = ShowStatusBanner;
+        Updates.StatusReporter = ShowStatusBanner;
 
         AudioEq.PropertyChanged += OnChildSettingPropertyChanged;
         foreach (EqBandViewModel band in AudioEq.Bands)
@@ -859,10 +894,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 SpatialAudio.UpdateFromSwitchResult(spatialResult);
                 if (!dspResult.Succeeded)
                 {
-                    ShowStatusBanner(
-                        "Equalizer APO Write Failed",
-                        dspResult.ErrorMessage ?? "Unable to update playback convolution config.",
-                        isError: true);
+                    if (dspResult.IsApoMissing)
+                    {
+                        ReportApoMissingOnce(dspResult.RequiredFeatureName ?? "HeSuVi spatial audio");
+                    }
+                    else
+                    {
+                        ShowStatusBanner(
+                            "Equalizer APO Write Failed",
+                            dspResult.ErrorMessage ?? "Unable to update playback convolution config.",
+                            isError: true);
+                    }
                 }
             }).ConfigureAwait(false);
         };
@@ -1157,11 +1199,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             try
             {
                 batteryPercent = await batteryMonitor.GetBatteryPercentAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshBatteryPercentTelemetry", ex);
+            }
+
+            try
+            {
                 isCharging = await batteryMonitor.IsChargingAsync(cancellationToken).ConfigureAwait(false);
             }
             catch (Exception ex) when (ex is IOException or InvalidOperationException)
             {
-                StartupLogger.LogException("RefreshBatteryTelemetry", ex);
+                StartupLogger.LogException("RefreshBatteryChargingTelemetry", ex);
             }
         }
 
@@ -1226,6 +1276,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 if (batteryPercent.HasValue && isCharging.HasValue)
                 {
                     DeviceDiagnostics.UpdateBatteryState(batteryPercent.Value, isCharging.Value);
+                }
+                else if (batteryPercent.HasValue)
+                {
+                    DeviceDiagnostics.UpdateBatteryLevel(batteryPercent.Value);
+                }
+                else if (isCharging.HasValue && DeviceDiagnostics.HasBatteryReading)
+                {
+                    DeviceDiagnostics.UpdateBatteryState(DeviceDiagnostics.BatteryPercent, isCharging.Value);
                 }
 
                 if (hardwareMicMuted.HasValue)
@@ -1415,13 +1473,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private void OnBandGainChanged(object? sender, EventArgs e) => UpdateHasUnsavedChanges();
+    private void OnBandGainChanged(object? sender, EventArgs e)
+    {
+        UpdateHasUnsavedChanges();
+        UpdateApoRequirementPresentation();
+    }
 
     private void OnChildSettingPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (string.IsNullOrEmpty(e.PropertyName) || ProfileTrackedProperties.Contains(e.PropertyName))
         {
             UpdateHasUnsavedChanges();
+            UpdateApoRequirementPresentation();
         }
 
         if (string.IsNullOrEmpty(e.PropertyName) ||
@@ -1433,8 +1496,49 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 or nameof(DeviceDiagnosticsViewModel.Capabilities)
                 or nameof(SpatialAudioViewModel.SelectedMode))
         {
+            UpdateApoRequirementPresentation();
             NotifyEqStatusPresentation();
         }
+    }
+
+    private void UpdateApoRequirementPresentation()
+    {
+        bool softwareEqNeeded = ApoRequirementPolicy.IsSoftwareEqRequired(
+            AudioEq.ToEqProfile("Active"),
+            AudioEq.IsEqBypassed,
+            DeviceDiagnostics.HardwareEqEnabled,
+            DeviceDiagnostics.Capabilities);
+        bool micDspNeeded = ApoRequirementPolicy.IsMicDspRequired(Microphone.ToMicDspSettings());
+        bool heSuViNeeded = ApoRequirementPolicy.IsHeSuViRequired(SpatialAudio.SelectedMode);
+        bool required = softwareEqNeeded || micDspNeeded || heSuViNeeded;
+
+        DeviceDiagnostics.IsApoCurrentlyRequired = required;
+        if (DeviceDiagnostics.IsEqualizerApoInstalled || !required)
+        {
+            _lastNotifiedMissingApoFeature = null;
+        }
+
+        OnPropertyChanged(nameof(ShowSoftwareEqApoNotice));
+        OnPropertyChanged(nameof(ShowMicDspApoNotice));
+    }
+
+    private void ReportApoMissingOnce(string featureName)
+    {
+        if (DeviceDiagnostics.IsEqualizerApoInstalled)
+        {
+            return;
+        }
+
+        if (string.Equals(_lastNotifiedMissingApoFeature, featureName, StringComparison.OrdinalIgnoreCase))
+        {
+            return;
+        }
+
+        _lastNotifiedMissingApoFeature = featureName;
+        ShowStatusBanner(
+            "Equalizer APO Required",
+            $"Equalizer APO is not installed and is needed for {featureName}. Install Equalizer APO in Settings & Setup to enable this feature.",
+            isError: false);
     }
 
     private void NotifyEqStatusPresentation()
@@ -1554,7 +1658,14 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         DetachDriverEvents(_activeDriver);
         if (_ownsActiveDriver)
         {
-            _ = _activeDriver.DisposeAsync();
+            try
+            {
+                _ = Task.Run(() => _activeDriver.DisposeAsync().AsTask()).Wait(TimeSpan.FromSeconds(2));
+            }
+            catch (Exception ex)
+            {
+                StartupLogger.LogException("DisposeActiveDriver", ex);
+            }
         }
         _audioEndpointService.EndpointVolumeChanged -= OnEndpointVolumeChanged;
         _audioEndpointService.EndpointsChanged -= OnEndpointsChanged;
@@ -1569,8 +1680,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Microphone.PropertyChanged -= OnChildSettingPropertyChanged;
         DeviceDiagnostics.PropertyChanged -= OnChildSettingPropertyChanged;
 
+        Updates.Dispose();
         AudioEq.Dispose();
         Microphone.Dispose();
         DeviceDiagnostics.Dispose();
+    }
+
+    private sealed class NoOpPlatformShellService : IPlatformShellService
+    {
+        public bool SupportsLaunchOnStartup => false;
+        public bool IsLaunchOnStartupEnabled() => false;
+        public void SetLaunchOnStartupEnabled(bool enabled) { }
     }
 }

@@ -10,13 +10,13 @@ namespace Ungenuity.App.Avalonia.Services;
 
 /// <summary>
 /// Wires Avalonia's native <see cref="TrayIcon"/> with the simplified 3-bar monochrome mark,
-/// Show/Hide toggle, live device status, quick profile switching, and Exit command.
+/// Open/Show toggle (supporting lazy MainWindow creation), live device status, quick profile switching, and Exit command.
 /// </summary>
 public sealed class AvaloniaTrayService : IDisposable
 {
     private readonly Application _application;
     private readonly MainViewModel _mainViewModel;
-    private readonly Window _mainWindow;
+    private readonly Func<Window?> _mainWindowProvider;
     private readonly IPlatformShellService _platformShell;
     private readonly TrayIcon _trayIcon;
     private readonly NativeMenuItem _statusMenuItem;
@@ -26,17 +26,17 @@ public sealed class AvaloniaTrayService : IDisposable
     public AvaloniaTrayService(
         Application application,
         MainViewModel mainViewModel,
-        Window mainWindow,
+        Func<Window?> mainWindowProvider,
         IPlatformShellService platformShell)
     {
         _application = application ?? throw new ArgumentNullException(nameof(application));
         _mainViewModel = mainViewModel ?? throw new ArgumentNullException(nameof(mainViewModel));
-        _mainWindow = mainWindow ?? throw new ArgumentNullException(nameof(mainWindow));
+        _mainWindowProvider = mainWindowProvider ?? throw new ArgumentNullException(nameof(mainWindowProvider));
         _platformShell = platformShell ?? throw new ArgumentNullException(nameof(platformShell));
 
-        var showHideItem = new NativeMenuItem("Show / Hide Ungenuity")
+        var openItem = new NativeMenuItem("Open Ungenuity")
         {
-            Command = new RelayCommand(ToggleWindowVisibility),
+            Command = new RelayCommand(OpenMainWindow),
         };
 
         _statusMenuItem = new NativeMenuItem(_mainViewModel.TrayToolTip)
@@ -56,7 +56,7 @@ public sealed class AvaloniaTrayService : IDisposable
         };
 
         var menu = new NativeMenu();
-        menu.Items.Add(showHideItem);
+        menu.Items.Add(openItem);
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_statusMenuItem);
         menu.Items.Add(profilesItem);
@@ -81,6 +81,16 @@ public sealed class AvaloniaTrayService : IDisposable
 
     private void OnTrayIconClicked(object? sender, EventArgs e) => ToggleWindowVisibility();
 
+    private void OpenMainWindow()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _platformShell.RequestShowMainWindow();
+    }
+
     private void ToggleWindowVisibility()
     {
         if (_disposed)
@@ -88,9 +98,10 @@ public sealed class AvaloniaTrayService : IDisposable
             return;
         }
 
-        if (_mainWindow.IsVisible && _mainWindow.WindowState != WindowState.Minimized)
+        Window? mainWindow = _mainWindowProvider();
+        if (mainWindow is not null && mainWindow.IsVisible && mainWindow.WindowState != WindowState.Minimized)
         {
-            _mainWindow.Hide();
+            mainWindow.Hide();
             return;
         }
 

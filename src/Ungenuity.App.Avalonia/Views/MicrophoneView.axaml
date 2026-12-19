@@ -218,6 +218,28 @@
                     VerticalScrollBarVisibility="Auto">
         <StackPanel Spacing="14">
 
+          <!-- Inline Equalizer APO Notice (Only when Mic DSP is enabled and APO is not installed) -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource StatusWarningBorder}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="12,9"
+                  IsVisible="{Binding ShowMicDspApoNotice}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+              <TextBlock Grid.Column="0"
+                         Classes="secondary-text"
+                         VerticalAlignment="Center"
+                         TextWrapping="Wrap"
+                         Text="Equalizer APO is required for Microphone DSP (RNNoise, High-Pass filter, Mic EQ, and Mic Preamp)." />
+              <Button Grid.Column="1"
+                      Classes="secondary compact"
+                      VerticalAlignment="Center"
+                      Content="Open Settings →"
+                      Command="{Binding NavigateToTabCommand}"
+                      CommandParameter="5" />
+            </Grid>
+          </Border>
+
           <!-- AI Noise Suppression (RNNoise) -->
           <Border Background="{DynamicResource BgGraphWell}"
                   BorderBrush="{DynamicResource BorderSubtle}"

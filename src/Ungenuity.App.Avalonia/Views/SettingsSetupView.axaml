@@ -21,25 +21,39 @@
                                 Padding="{DynamicResource PageCardPadding}">
           <StackPanel Spacing="0">
 
-            <!-- Launch on Startup (Windows) -->
+            <!-- Launch on Startup (Windows / Linux) -->
             <Border BorderBrush="{DynamicResource BorderSubtle}"
                     BorderThickness="0,0,0,1"
                     Padding="0,0,0,12"
                     IsVisible="{Binding DeviceDiagnostics.SupportsLaunchOnStartup}">
-              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
-                <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
-                  <TextBlock Classes="label-text" Text="Launch on Startup" />
-                  <TextBlock Classes="secondary-text"
-                             TextWrapping="Wrap"
-                             Text="Start Ungenuity automatically on sign-in and restore your active profile." />
-                </StackPanel>
-                <ToggleSwitch Grid.Column="1"
-                              VerticalAlignment="Center"
-                              IsChecked="{Binding DeviceDiagnostics.LaunchOnWindowsStartup, Mode=TwoWay}" />
-              </Grid>
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="label-text" Text="Launch on Startup" />
+                    <TextBlock Classes="secondary-text"
+                               TextWrapping="Wrap"
+                               Text="Start Ungenuity automatically on sign-in and restore your active profile." />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding DeviceDiagnostics.LaunchOnWindowsStartup, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14" Margin="12,0,0,0">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="label-text" Text="Start minimized to system tray" />
+                    <TextBlock Classes="secondary-text"
+                               TextWrapping="Wrap"
+                               Text="Launch silently in the notification area without opening the window at sign-in." />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding DeviceDiagnostics.StartMinimizedToTray, Mode=TwoWay}" />
+                </Grid>
+              </StackPanel>
             </Border>
 
-            <!-- Graceful non-Windows fallback note -->
+            <!-- Graceful unsupported-platform fallback note -->
             <Border BorderBrush="{DynamicResource BorderSubtle}"
                     BorderThickness="0,0,0,1"
                     Padding="0,0,0,12"
@@ -49,12 +63,12 @@
                   <TextBlock Classes="label-text" Text="Launch on Startup" />
                   <TextBlock Classes="secondary-text"
                              TextWrapping="Wrap"
-                             Text="Automatic startup registration is available on Windows desktop builds." />
+                             Text="Automatic startup registration is available on supported desktop platforms." />
                 </StackPanel>
                 <controls:StatusPill Grid.Column="1"
                                      Classes="compact"
                                      Tone="Muted"
-                                     Content="Windows Only" />
+                                     Content="Unavailable" />
               </Grid>
             </Border>
 
@@ -74,6 +88,42 @@
                                      Tone="Success"
                                      Content="Active" />
               </Grid>
+            </Border>
+
+            <!-- Updates -->
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,12">
+              <StackPanel Spacing="10">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="label-text" Text="Check for updates automatically" />
+                    <TextBlock Classes="secondary-text"
+                               TextWrapping="Wrap"
+                               Text="Check GitHub Releases shortly after startup without delaying launch." />
+                  </StackPanel>
+                  <ToggleSwitch Grid.Column="1"
+                                VerticalAlignment="Center"
+                                IsChecked="{Binding Updates.CheckForUpdatesAutomatically, Mode=TwoWay}" />
+                </Grid>
+
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+                  <controls:StatusPill Grid.Column="0"
+                                       Classes="compact"
+                                       Tone="Info"
+                                       Content="{Binding Updates.CurrentVersionDisplay}" />
+                  <TextBlock Grid.Column="1"
+                             Classes="muted-text"
+                             VerticalAlignment="Center"
+                             Text="{Binding Updates.StatusText}"
+                             TextTrimming="CharacterEllipsis" />
+                  <Button Grid.Column="2"
+                          Classes="secondary compact"
+                          Content="Check for Updates"
+                          IsEnabled="{Binding Updates.CanCheckForUpdates}"
+                          Command="{Binding Updates.CheckForUpdatesCommand}" />
+                </Grid>
+              </StackPanel>
             </Border>
 
             <!-- HID Packet Trace Logging -->
@@ -279,7 +329,7 @@
                   BorderThickness="1"
                   CornerRadius="{DynamicResource RadiusControl}"
                   Padding="12,10">
-            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+            <Grid ColumnDefinitions="*,Auto,Auto" ColumnSpacing="8">
               <StackPanel Grid.Column="0" Spacing="3" VerticalAlignment="Center">
                 <TextBlock Classes="label-text" Text="Equalizer APO" />
                 <TextBlock Classes="metric-sm"
@@ -289,8 +339,13 @@
               </StackPanel>
               <controls:StatusPill Grid.Column="1"
                                    Classes="compact"
-                                   Tone="{Binding DeviceDiagnostics.IsEqualizerApoInstalled, Converter={StaticResource BoolToPrereqToneConverter}}"
+                                   Tone="{Binding DeviceDiagnostics.EqualizerApoStatusTone, Converter={StaticResource PrerequisiteToneConverter}}"
                                    Content="{Binding DeviceDiagnostics.EqualizerApoStatusLabel}" />
+              <Button Grid.Column="2"
+                      Classes="secondary compact"
+                      Content="Install APO"
+                      IsVisible="{Binding DeviceDiagnostics.ShowInstallEqualizerApoButton}"
+                      Command="{Binding DeviceDiagnostics.OpenEqualizerApoDownloadCommand}" />
             </Grid>
           </Border>
 
@@ -309,7 +364,7 @@
               </StackPanel>
               <controls:StatusPill Grid.Column="1"
                                    Classes="compact"
-                                   Tone="{Binding DeviceDiagnostics.HasMasterConfigIncludes, Converter={StaticResource BoolToPrereqToneConverter}}"
+                                   Tone="{Binding DeviceDiagnostics.MasterIncludesStatusTone, Converter={StaticResource PrerequisiteToneConverter}}"
                                    Content="{Binding DeviceDiagnostics.MasterIncludesStatusLabel}" />
               <Button Grid.Column="2"
                       Classes="primary compact"
@@ -335,7 +390,7 @@
               </StackPanel>
               <controls:StatusPill Grid.Column="1"
                                    Classes="compact"
-                                   Tone="{Binding DeviceDiagnostics.IsRnNoisePluginInstalled, Converter={StaticResource BoolToPrereqToneConverter}}"
+                                   Tone="{Binding DeviceDiagnostics.RnNoiseStatusTone, Converter={StaticResource PrerequisiteToneConverter}}"
                                    Content="{Binding DeviceDiagnostics.RnNoiseStatusLabel}" />
             </Grid>
           </Border>

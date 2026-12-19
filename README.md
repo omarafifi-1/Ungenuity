@@ -1,8 +1,8 @@
 # Ungenuity
 
-A lightweight, open-source cross-platform desktop utility (`v2.0.0`) for **HyperX USB & wireless headsets** built with C#, .NET 10, and **Avalonia 12** (with the legacy WPF-UI client retained as a Windows fallback) — replacing HyperX NGENUITY with full native USB HID controls across **all HyperX Cloud III models** (**Cloud III Wired**, **Cloud III Wireless**, and **Cloud III S Wireless**, including sidetone toggle and gain on every model), Equalizer APO DSP, RNNoise AI microphone noise cancellation, and instant profile switching.
+A lightweight, open-source cross-platform desktop utility (`v2.1.0`) for **HyperX USB & wireless headsets** built with C#, .NET 10, and **Avalonia 12** (with the legacy WPF-UI client retained as a Windows fallback) — replacing HyperX NGENUITY with full native USB HID controls across **all HyperX Cloud III models** (**Cloud III Wired**, **Cloud III Wireless**, and **Cloud III S Wireless**, including sidetone toggle and gain on every model), Equalizer APO DSP, RNNoise AI microphone noise cancellation, and instant profile switching.
 
-`v2.0.0` ships official **Windows `x64`** release artifacts (`Ungenuity-Setup-v2.0.0-win-x64.exe` installer and `Ungenuity-v2.0.0-win-x64-portable.zip`), while **Linux `x64`** builds from source with native Avalonia UI and HidSharp USB HID controls using safe no-op host audio/DSP fallbacks ahead of Linux DSP packaging in `v2.x`.
+`v2.1.0` ships official **Windows `x64`** release artifacts (`Ungenuity-Setup-v2.1.0-win-x64.exe` installer and `Ungenuity-v2.1.0-win-x64-portable.zip`), while **Linux `x64`** builds from source with native Avalonia UI and HidSharp USB HID controls using safe no-op host audio/DSP fallbacks ahead of Linux DSP packaging in `v2.x`.
 
 ## Screenshots
 
@@ -38,13 +38,15 @@ All **HyperX Cloud III models** (**Cloud III Wired**, **Cloud III Wireless**, an
 - **Cloud III Wireless (`0x05B7` / `0x0C9D`):** Sidetone gain maps cleanly to discrete hardware steps `0–5` (`0x00..0x05`), confirmed on hardware alongside live battery, charging, standby, auto power-off, and mic-mute notifications.
 - **Cloud III S Wireless (`0x06BE` / `0x02CC`):** Supports `-6` to `+6 dB` sidetone gain, voice prompts, and 10-band On-Device Hardware EQ (`±8 dB`). When **On-Device Hardware EQ** is enabled and connected, Ungenuity automatically pauses Equalizer APO's software playback 10-band EQ (leaving Spatial Audio / HeSuVi and Mic DSP active) so EQ is never applied twice.
 
-## Features (`v2.0.0`)
+## Features (`v2.1.0`)
 
-- **Studio Dark Bento UI (Avalonia 12) & Dynamic Battery Telemetry:** Interactive 10-band parametric EQ curve and vertical sliders (`32 Hz – 16 kHz`), automatic negative preamp headroom, persistent **EQ Bypass** state across restarts and profile switches, and a dynamic proportional `BatteryIconControl` with charging indicator in the top status bar for wireless models.
+- **Studio Dark Bento UI (Avalonia 12) & Dynamic Battery Telemetry:** Interactive 10-band parametric EQ curve and vertical sliders (`32 Hz – 16 kHz`), automatic negative preamp headroom, persistent **EQ Bypass** state across restarts and profile switches, and a dynamic proportional `BatteryIconControl` with charging indicator in the top status bar for wireless models — with reliable in-band reconnect recovery when switching between Bluetooth and 2.4 GHz Adapter mode.
+- **Optional Equalizer APO for Hardware-EQ Headsets:** Equalizer APO is completely optional when using onboard **On-Device Hardware EQ** (e.g., Cloud III S Wireless) or non-APO profiles. When APO isn't installed and no APO-dependent feature is enabled, Ungenuity silently skips APO writes, shows a neutral **`Not Installed (Optional)`** status, and only displays a non-spammy inline notice if you actively enable Software EQ, RNNoise/Mic DSP, or HeSuVi.
 - **Scoped Live Mic Metering & AI DSP (Windows):** Master mic volume, **RNNoise** VST2 noise suppression, configurable High-Pass rumble filter (`60–160 Hz`), 3-band voice tone EQ, mic preamp, and **scoped WASAPI live peak metering** (active only while the Microphone tab is open to minimize idle CPU/audio overhead).
 - **Spatial Audio Switching (Windows):** Switch between **Off**, **DTS Headphone:X**, **Windows Sonic**, and **HeSuVi** custom HRTF convolution profiles using immutable Core Audio `PKEY_DeviceInterface_FriendlyName` matching and dynamic Equalizer APO `Device: {ENDPOINT_GUID}` scoping — immune to `Speakers` vs. `Headphones` naming, display language, or USB port changes.
-- **Profiles, System Tray & Single-Instance Guard:** Ships with `Flat`, `Competitive FPS`, `Music`, and `Voice / Calls` presets, custom profile CRUD, automatic re-apply on USB reconnect/wake, native tray icon (3-bar monochrome silhouette), cross-platform single-instance focus restoration (Windows `Mutex` + `EventWaitHandle`; Linux exclusive lock file + Unix domain socket IPC), `PerMonitorV2` DPI awareness, and optional Windows startup launch.
-- **Single-File Distribution, Zero-Config Tool Detection & `v1.1.1` Upgrade Compatibility:** Ships as a single-file self-contained `Ungenuity.exe` (zero loose runtime DLL clutter) with a native dark-mode Inno Setup installer, automatic zero-config detection of installer-placed `Tools\SoundVolumeView\SoundVolumeView.exe`, Equalizer APO, and RNNoise VST2 plugins, and seamless `v1.1.1` → `v2.0.0` upgrades that preserve `%AppData%\Ungenuity\` profiles (safely defaulting newer fields such as `EqBypassed`) and cleanly replace legacy `CloudControl` / WPF Windows startup entries.
+- **Profiles, Silent Auto-Startup & Single-Instance Guard:** Ships with `Flat`, `Competitive FPS`, `Music`, and `Voice / Calls` presets, custom profile CRUD, automatic re-apply on USB reconnect/wake, native tray icon (3-bar monochrome silhouette), cross-platform single-instance focus restoration (Windows `Mutex` + `EventWaitHandle`; Linux exclusive lock file + Unix domain socket IPC), `PerMonitorV2` DPI awareness, and optional **Launch on Startup** with a **`Start minimized to system tray`** (`--minimized`) toggle that launches silently without flashing a window or taskbar icon.
+- **Built-In Update Checker & Safe In-App Updater:** Checks GitHub Releases automatically ~10 seconds after startup (toggleable) or manually in **Settings & Setup**, with persisted **Skip** support. Installed Windows builds download and verify `Ungenuity-Setup-vX.Y.Z-win-x64.exe` against `SHA256SUMS.txt` with a live progress bar and phase labels, then run a silent in-place upgrade and relaunch automatically; portable and Linux builds open the release page in your default browser.
+- **Single-File Distribution & Zero-Config Tool Detection:** Ships as a single-file self-contained `Ungenuity.exe` (zero loose runtime DLL clutter) with a native dark-mode Inno Setup installer, automatic zero-config detection of installer-placed `Tools\SoundVolumeView\SoundVolumeView.exe`, Equalizer APO, and RNNoise VST2 plugins, and seamless upgrades that preserve `%AppData%\Ungenuity\` profiles and cleanly replace legacy `CloudControl` / WPF Windows startup entries.
 - **Cross-Platform Behavior (Windows & Linux):** On Windows, Ungenuity runs the full HID + Core Audio + Equalizer APO + Spatial Audio stack. On Linux (`WmClass = ungenuity`), the native Avalonia UI and HidSharp USB HID drivers run directly with safe no-op host audio/DSP fallbacks.
 
 ## Roadmap
@@ -83,7 +85,7 @@ All Cloud III models are supported; if you encounter a firmware revision quirk o
 
 ### Option A — Windows Installer (Recommended)
 
-1. Download and run **`Ungenuity-Setup-v2.0.0-win-x64.exe`** from the [Releases](../../releases) page.
+1. Download and run **`Ungenuity-Setup-v2.1.0-win-x64.exe`** from the [Releases](../../releases) page.
 2. Follow the setup wizard — it installs Ungenuity and offers to automatically download and set up the optional audio tools for you:
    - **Equalizer APO** *(EQ & Mic DSP)* — When its Device Selector opens at the end, check your headset's **Playback** and **Microphone** devices and reboot if prompted.
    - **SoundVolumeView** *(Spatial Audio switching)* — Set up automatically.
@@ -92,7 +94,7 @@ All Cloud III models are supported; if you encounter a firmware revision quirk o
 
 ### Option B — Portable ZIP
 
-1. Download **`Ungenuity-v2.0.0-win-x64-portable.zip`** from the [Releases](../../releases) page (contains `Ungenuity.exe`, `LICENSE`, and `PORTABLE.txt`).
+1. Download **`Ungenuity-v2.1.0-win-x64-portable.zip`** from the [Releases](../../releases) page (contains `Ungenuity.exe`, `LICENSE`, and `PORTABLE.txt`).
 2. Extract the archive to any user-writable folder (e.g., `C:\Tools\Ungenuity\`) and run `Ungenuity.exe`.
 
 ### Manual Prerequisite Setup (Portable / Offline Users)
@@ -116,7 +118,7 @@ If you use the portable archive or install prerequisites manually:
 Because Ungenuity is an independent, unsigned open-source Windows release, **Windows Defender SmartScreen** may display an *"Unknown publisher"* warning on initial release until download reputation builds. You can verify every release file against `SHA256SUMS.txt` from the [Releases](../../releases) page using PowerShell:
 
 ```powershell
-Get-FileHash .\Ungenuity-Setup-v2.0.0-win-x64.exe, .\Ungenuity-v2.0.0-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Ungenuity-Setup-v2.1.0-win-x64.exe, .\Ungenuity-v2.1.0-win-x64-portable.zip -Algorithm SHA256
 ```
 
 Compare the output hashes (case-insensitive) against the matching lines in `SHA256SUMS.txt`.
@@ -140,7 +142,7 @@ dotnet run --project src/Ungenuity.App.Avalonia
 ```powershell
 # Full gated release build (runs tests, single-file publish, portable ZIP, Inno Setup installer, SHA256SUMS.txt)
 # Requires Inno Setup 6.6+ / 7 (ISCC.exe)
-.\scripts\build-release.ps1 -Version 2.0.0
+.\scripts\build-release.ps1 -Version 2.1.0
 ```
 
 ### Manual Publish Targets

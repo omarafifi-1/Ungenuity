@@ -166,7 +166,10 @@ public partial class App : Application
             sp.GetRequiredService<IUiDispatcher>()));
         services.AddSingleton<IPeakMeterTimer, WpfPeakMeterTimer>();
         services.AddSingleton<IFileDialogService, WpfFileDialogService>();
-        services.AddSingleton<IProfileApplierService, ProfileApplierService>();
+        services.AddSingleton<IProfileApplierService>(sp => new ProfileApplierService(
+            sp.GetRequiredService<IDspConfigWriter>(),
+            sp.GetRequiredService<ISpatialAudioService>(),
+            sp.GetRequiredService<IAudioPrerequisitesChecker>()));
 
         // ViewModels & MainWindow
         services.AddSingleton<AudioEqViewModel>();
