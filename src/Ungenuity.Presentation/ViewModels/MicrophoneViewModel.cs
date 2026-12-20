@@ -61,6 +61,12 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     public partial bool IsHardwareMicMuted { get; set; }
 
     [ObservableProperty]
+    public partial bool SupportsBoomMicDetection { get; set; }
+
+    [ObservableProperty]
+    public partial bool? IsBoomMicAttached { get; set; }
+
+    [ObservableProperty]
     public partial double MicPeakLevel { get; set; }
 
     [ObservableProperty]
@@ -94,6 +100,19 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
     public partial double GainDb { get; set; }
 
     public bool IsEffectivelyMuted => IsMicMuted || IsHardwareMicMuted;
+
+    public bool IsBoomMicDetached => SupportsBoomMicDetection && IsBoomMicAttached == false;
+
+    public string BoomMicStatusLabel => IsBoomMicAttached switch
+    {
+        true => "Attached",
+        false => "Detached",
+        null => "Connected",
+    };
+
+    public string BoomMicStatusNote => IsBoomMicDetached
+        ? "Boom microphone is physically detached — reattach it to transmit."
+        : "Boom microphone is attached.";
 
     public string MicArcCenterText => IsEffectivelyMuted
         ? "MUTED"
@@ -363,6 +382,19 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
 
     partial void OnIsHardwareMicMutedChanged(bool value) =>
         NotifyMutePresentation();
+
+    partial void OnSupportsBoomMicDetectionChanged(bool value)
+    {
+        OnPropertyChanged(nameof(IsBoomMicDetached));
+        OnPropertyChanged(nameof(BoomMicStatusNote));
+    }
+
+    partial void OnIsBoomMicAttachedChanged(bool? value)
+    {
+        OnPropertyChanged(nameof(IsBoomMicDetached));
+        OnPropertyChanged(nameof(BoomMicStatusLabel));
+        OnPropertyChanged(nameof(BoomMicStatusNote));
+    }
 
     private void NotifyMutePresentation()
     {

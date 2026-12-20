@@ -23,4 +23,10 @@ public sealed record HeadsetAudioTarget(
         PlaybackApoDeviceScope: "Speakers HyperX Cloud III S Wireless",
         CaptureApoDeviceScope: "Microphone HyperX Cloud III S Wireless",
         SpatialDeviceId: @"HyperX Cloud III S Wireless\Device\Speakers\Render");
+
+    public static HeadsetAudioTarget CloudAlphaWireless { get; } = new(
+        EndpointNameToken: "HyperX Cloud Alpha Wireless",
+        PlaybackApoDeviceScope: "Headphones HyperX Cloud Alpha Wireless",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud Alpha Wireless",
+        SpatialDeviceId: @"HyperX Cloud Alpha Wireless\Device\Headphones\Render");
 }

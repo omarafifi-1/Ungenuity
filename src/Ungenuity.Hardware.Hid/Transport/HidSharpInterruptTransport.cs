@@ -126,6 +126,165 @@ internal sealed class HidSharpInterruptTransport : IHidInterruptTransport
         return false;
     }
 
+    public bool TryOpenExactInterruptStream(
+        ushort vendorId,
+        ushort productId,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId,
+        [NotNullWhen(true)] out IHidInterruptStream? stream)
+    {
+        foreach (var device in FindExactMatchingDevices(
+            vendorId,
+            productId,
+            usagePage,
+            usage,
+            exactInputReportLength,
+            exactOutputReportLength,
+            requiredReportId))
+        {
+            try
+            {
+                int maxIn = device.GetMaxInputReportLength();
+                int maxOut = device.GetMaxOutputReportLength();
+                if (device.TryOpen(out HidStream? hidStream) && hidStream is not null)
+                {
+                    try
+                    {
+                        hidStream.ReadTimeout = DefaultReadTimeoutMs;
+                        hidStream.WriteTimeout = DefaultWriteTimeoutMs;
+                    }
+                    catch (Exception ex) when (ex is NotSupportedException or InvalidOperationException)
+                    {
+                        // Some virtual/mock streams may not allow timeout configuration.
+                    }
+
+                    stream = new HidSharpInterruptStream(
+                        device.DevicePath ?? string.Empty,
+                        maxIn,
+                        maxOut,
+                        hidStream);
+                    return true;
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+            {
+                // Continue scanning if another exact matching endpoint exists or access was denied.
+            }
+        }
+
+        stream = null;
+        return false;
+    }
+
+    public bool IsExactInterruptDevicePresent(
+        ushort vendorId,
+        ushort productId,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId,
+        string? devicePath = null)
+    {
+        foreach (var device in FindExactMatchingDevices(
+            vendorId,
+            productId,
+            usagePage,
+            usage,
+            exactInputReportLength,
+            exactOutputReportLength,
+            requiredReportId))
+        {
+            if (string.IsNullOrEmpty(devicePath) ||
+                string.Equals(device.DevicePath, devicePath, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static IEnumerable<HidDevice> FindExactMatchingDevices(
+        ushort vendorId,
+        ushort productId,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId)
+    {
+        IEnumerable<HidDevice> candidates;
+        try
+        {
+            candidates = DeviceList.Local.GetHidDevices(vendorID: vendorId, productID: productId);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            yield break;
+        }
+
+        foreach (var device in candidates)
+        {
+            if (MatchesExactEndpoint(
+                device,
+                usagePage,
+                usage,
+                exactInputReportLength,
+                exactOutputReportLength,
+                requiredReportId))
+            {
+                yield return device;
+            }
+        }
+    }
+
+    private static bool MatchesExactEndpoint(
+        HidDevice device,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId)
+    {
+        try
+        {
+            if (device.GetMaxInputReportLength() != exactInputReportLength ||
+                device.GetMaxOutputReportLength() != exactOutputReportLength)
+            {
+                return false;
+            }
+
+            ReportDescriptor? descriptor = device.GetReportDescriptor();
+            if (descriptor is null || !HasReportId(descriptor, requiredReportId))
+            {
+                return false;
+            }
+
+            foreach (var item in descriptor.DeviceItems)
+            {
+                foreach (uint raw in item.Usages.GetAllValues())
+                {
+                    var itemUsagePage = (ushort)(raw >> 16);
+                    var itemUsage = (ushort)(raw & 0xFFFF);
+                    if (itemUsagePage == usagePage && itemUsage == usage)
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            return false;
+        }
+
+        return false;
+    }
+
     private static IEnumerable<HidDevice> FindMatchingDevices(
         ushort vendorId,
         ushort productId,

@@ -58,6 +58,14 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
                 Cloud3WirelessDriver.SupportedCapabilities,
                 () => new Cloud3WirelessDriver(Cloud3WirelessPacketBuilder.ProductIdSecondary, traceLogger),
                 priority: 21);
+
+            Register(
+                CloudAlphaWirelessProtocol.VendorId,
+                CloudAlphaWirelessProtocol.ProductId,
+                CloudAlphaWirelessDriver.DefaultDisplayName,
+                CloudAlphaWirelessDriver.SupportedCapabilities,
+                () => new CloudAlphaWirelessDriver(traceLogger),
+                priority: 30);
         }
     }
 
