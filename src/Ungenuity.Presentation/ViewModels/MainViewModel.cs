@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IPlatformShellService? _platformShell;
     private readonly Lock _driverStateGate = new();
 
+    private readonly IHeadsetDriver _injectedDriver;
     private IHeadsetDriver _activeDriver;
     private bool _ownsActiveDriver;
     private HeadsetConnectionState _lastObservedConnectionState;
@@ -83,6 +84,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateViewModel? updates = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
+        _injectedDriver = _activeDriver;
         _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
         _audioEndpointService = audioEndpointService ?? throw new ArgumentNullException(nameof(audioEndpointService));
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
@@ -232,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             p => string.Equals(p.Id, activeProfileId, StringComparison.OrdinalIgnoreCase))
             ?? loadedProfiles.FirstOrDefault();
 
-        TryDiscoverPreferredDriver();
+        await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
         ApplyActiveDriverAudioTarget(_activeDriver);
         AttachDriverEvents(_activeDriver);
         _audioEndpointService.EndpointVolumeChanged += OnEndpointVolumeChanged;
@@ -914,6 +916,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            bool driverSwapped = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
+            if (driverSwapped)
+            {
+                ApplyActiveDriverAudioTarget(_activeDriver);
+                AttachDriverEvents(_activeDriver);
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    Microphone.IsHardwareMicMuted = false;
+                    Microphone.IsBoomMicAttached = null;
+                    UpdateDriverPresentation();
+                }).ConfigureAwait(false);
+            }
+
             HeadsetConnectionState previousState = _activeDriver.ConnectionState;
             using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
             await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
@@ -1164,7 +1179,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 if (_activeDriver.ConnectionState == HeadsetConnectionState.Disconnected)
                 {
-                    if (TryDiscoverPreferredDriver())
+                    if (await TryDiscoverPreferredDriverAsync().ConfigureAwait(false))
                     {
                         ApplyActiveDriverAudioTarget(_activeDriver);
                         AttachDriverEvents(_activeDriver);
@@ -1398,7 +1413,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool TryDiscoverPreferredDriver()
+    private static bool IsSameDriver(IHeadsetDriver current, IHeadsetDriver candidate) =>
+        ReferenceEquals(current, candidate) ||
+        (current.GetType() == candidate.GetType() &&
+         current.VendorId == candidate.VendorId &&
+         current.ProductId == candidate.ProductId);
+
+    private async Task<bool> TryDiscoverPreferredDriverAsync()
     {
         if (_driverDiscovery is null)
         {
@@ -1406,23 +1427,68 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         IHeadsetDriver? discovered = _driverDiscovery.DiscoverPreferredDriver();
-        if (discovered is null || discovered.GetType() == _activeDriver.GetType())
+        IHeadsetDriver? previous = null;
+        bool previousOwned = false;
+        bool disposeUnusedDiscovered = false;
+
+        lock (_driverStateGate)
         {
+            if (discovered is null || IsSameDriver(_activeDriver, discovered))
+            {
+                disposeUnusedDiscovered =
+                    discovered is not null &&
+                    !ReferenceEquals(discovered, _activeDriver) &&
+                    !ReferenceEquals(discovered, _injectedDriver);
+            }
+            else
+            {
+                previous = _activeDriver;
+                previousOwned = _ownsActiveDriver;
+                _activeDriver = discovered;
+                _ownsActiveDriver = !ReferenceEquals(discovered, _injectedDriver);
+                _lastObservedConnectionState = _activeDriver.ConnectionState;
+            }
+        }
+
+        if (previous is null)
+        {
+            if (disposeUnusedDiscovered && discovered is not null)
+            {
+                try
+                {
+                    await discovered.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    StartupLogger.LogException("DisposeUnusedDiscoveredDriver", ex);
+                }
+            }
+
             return false;
         }
 
-        IHeadsetDriver previous = _activeDriver;
         DetachDriverEvents(previous);
-        if (_ownsActiveDriver)
+        if (previousOwned)
         {
-            _ = previous.DisposeAsync();
+            try
+            {
+                await previous.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StartupLogger.LogException("DisposePreviousDriver", ex);
+            }
         }
-
-        _activeDriver = discovered;
-        _ownsActiveDriver = true;
-        lock (_driverStateGate)
+        else if (previous.ConnectionState != HeadsetConnectionState.Disconnected)
         {
-            _lastObservedConnectionState = _activeDriver.ConnectionState;
+            try
+            {
+                await previous.DisconnectAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StartupLogger.LogException("DisconnectPreviousDriver", ex);
+            }
         }
 
         return true;

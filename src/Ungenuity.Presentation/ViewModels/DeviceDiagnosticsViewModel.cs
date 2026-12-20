@@ -1201,6 +1201,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         if (_hidTraceLogger is not null)
         {
             _hidTraceLogger.IsEnabled = value;
+            if (value)
+            {
+                _hidTraceLogger.LogInfo(
+                    "Trace",
+                    $"HID trace logging enabled (Active device: {DeviceDisplayName}, {UsbVidPidDisplay}).");
+            }
         }
     }
 

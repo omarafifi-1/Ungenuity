@@ -2,6 +2,15 @@
 
 All notable changes to **Ungenuity** are documented in this file.
 
+## [2.2.0] - 2026-12-21
+
+### Added
+- **HyperX Cloud Alpha Wireless Support (`0x03F0:0x098D`):** Added full USB HID wireless support for Cloud Alpha Wireless, including live battery percentage and USB-C charging state, dongle Standby/Connected detection, toggle-only sidetone with wake restore, 10 / 20 / 30 min auto power-off timer, voice prompts toggle, physical mic-mute status badge, boom-mic attach/detach detection, and software EQ / Spatial Audio via Equalizer APO.
+
+### Fixed
+- **HID Trace Logging Fixes:** Injected `IHidTraceLogger` into `Cloud3WiredDriver` across `HeadsetDriverRegistry`, `AvaloniaCompositionRoot`, and legacy WPF `App.xaml.cs` to log `SetFeature` TX, `GetFeature` RX, and connect/disconnect events. Toggling **HID packet trace logging** on now immediately writes a session marker line so `%AppData%\Ungenuity\hid-trace.log` is created right away.
+- **Hot-Plug Driver Re-Discovery on Reconnect:** Updated `MainViewModel.ReconnectHeadsetAsync()` to re-run driver discovery before reconnecting. When a different or newly plugged-in headset/wireless receiver is detected after startup, Ungenuity cleanly detaches/disposes the previous driver, swaps `_activeDriver`, rebinds events/capabilities/audio target, and connects the newly discovered driver.
+
 ## [2.1.0] - 2026-12-19
 
 ### Added

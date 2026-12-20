@@ -24,7 +24,7 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
                 Cloud3WiredPacketBuilder.ProductId,
                 Cloud3WiredDriver.DefaultDisplayName,
                 Cloud3WiredDriver.SupportedCapabilities,
-                static () => new Cloud3WiredDriver(),
+                () => new Cloud3WiredDriver(traceLogger),
                 priority: 0);
 
             Register(

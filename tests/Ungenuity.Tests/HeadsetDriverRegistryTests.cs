@@ -140,6 +140,18 @@ public sealed class HeadsetDriverRegistryTests
             orderedWhenAllDetected.Select(d => d.ProductId).ToArray());
     }
 
+    [Fact]
+    public void CreateDefault_InjectsTraceLoggerIntoCloud3WiredDriver()
+    {
+        var traceLogger = new Ungenuity.Hardware.Hid.Diagnostics.FileHidTraceLogger(
+            Path.Combine(Path.GetTempPath(), $"ungenuity-reg-trace-{Guid.NewGuid():N}.log"),
+            enabled: false);
+        var registry = HeadsetDriverRegistry.CreateDefault(traceLogger);
+
+        var wiredDriver = Assert.IsType<Cloud3WiredDriver>(registry.CreateDriver(0x03F0, 0x089D));
+        Assert.Same(traceLogger, wiredDriver.TraceLogger);
+    }
+
     private sealed class StubDriver : IHeadsetDriver
     {
         public string DisplayName => "HyperX Cloud III Wireless (Mock)";

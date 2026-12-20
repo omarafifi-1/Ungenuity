@@ -8,10 +8,10 @@
     <AssemblyName>Ungenuity</AssemblyName>
     <Product>Ungenuity</Product>
     <AssemblyTitle>Ungenuity</AssemblyTitle>
-    <Version>2.1.0</Version>
-    <AssemblyVersion>2.1.0.0</AssemblyVersion>
-    <FileVersion>2.1.0.0</FileVersion>
-    <Description>Cross-platform HyperX Cloud III audio control, parametric EQ, microphone DSP, spatial audio, and sidetone control.</Description>
+    <Version>2.2.0</Version>
+    <AssemblyVersion>2.2.0.0</AssemblyVersion>
+    <FileVersion>2.2.0.0</FileVersion>
+    <Description>Cross-platform HyperX USB &amp; wireless headset audio control, parametric EQ, microphone DSP, spatial audio, and sidetone control.</Description>
     <ApplicationIcon>Assets\Icons\ungenuity.ico</ApplicationIcon>
     <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
     <ApplicationManifest>app.manifest</ApplicationManifest>

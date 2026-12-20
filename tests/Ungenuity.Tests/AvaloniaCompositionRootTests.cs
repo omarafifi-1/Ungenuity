@@ -75,7 +75,8 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
         await using ServiceProvider provider = AvaloniaCompositionRoot.BuildServiceProvider(
             forceFallbackPlatform: false);
 
-        Assert.IsType<Cloud3WiredDriver>(provider.GetRequiredService<IHeadsetDriver>());
+        var wiredDriver = Assert.IsType<Cloud3WiredDriver>(provider.GetRequiredService<IHeadsetDriver>());
+        Assert.Same(provider.GetRequiredService<IHidTraceLogger>(), wiredDriver.TraceLogger);
         Assert.IsType<EqualizerApoConfigWriter>(provider.GetRequiredService<IDspConfigWriter>());
         Assert.IsType<WindowsAudioEndpointService>(provider.GetRequiredService<IAudioEndpointService>());
         Assert.IsType<SpatialAudioService>(provider.GetRequiredService<ISpatialAudioService>());

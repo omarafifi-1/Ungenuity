@@ -127,7 +127,7 @@ public static class AvaloniaCompositionRoot
 #if WINDOWS
     private static void RegisterWindowsLiveServices(IServiceCollection services)
     {
-        services.AddSingleton<Cloud3WiredDriver>();
+        services.AddSingleton(sp => new Cloud3WiredDriver(sp.GetRequiredService<IHidTraceLogger>()));
         services.AddSingleton(sp =>
         {
             var registry = HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>());
