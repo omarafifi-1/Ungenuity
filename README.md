@@ -86,3 +86,88 @@ Because Ungenuity is an unsigned independent open-source release, **Windows Defe
 
 ```powershell
 Get-FileHash .\Ungenuity-Setup-v2.2.0-win-x64.exe, .\Ungenuity-v2.2.0-win-x64-portable.zip -Algorithm SHA256
+```
+
+## Troubleshooting
+
+- **Close HyperX NGENUITY completely:** Running NGENUITY alongside Ungenuity causes USB HID packet collisions and timeouts. Exit NGENUITY from the system tray and check Task Manager → **Details** to ensure `hxn-srv-communication-hub.exe` is not still running in the background.
+- **Wireless headset stuck in `Standby` while audio plays:** After PC sleep or Windows Fast Startup, a wireless receiver's HID telemetry can occasionally stall. Unplugging and replugging the USB dongle for 5 seconds cold-resets the receiver.
+- **Headset plugged in after launching Ungenuity:** Click **Reconnect** on the **Headset & Sidetone** page to re-scan USB devices without restarting the app.
+- **Software EQ, Spatial Audio, or RNNoise has no effect:** Confirm Equalizer APO is attached to your headset's Playback and Microphone devices in its Device Selector, **Audio Enhancements** are enabled in `mmsys.cpl`, and **Settings & Setup** shows no missing includes.
+
+## Help Test or Request Your HyperX Model
+
+Want to report a firmware quirk or help add support for another HyperX USB/wireless headset?
+
+1. **Run a Read-Only Diagnostic Dump:**
+   Run `Ungenuity.Probe.exe --dump` with your headset/dongle plugged in and attach the output to a GitHub Issue. It is strictly read-only and prints HP/HyperX (`VID 0x03F0`) HID descriptors, matched Windows audio endpoints, and safe `GET` replies. *(For older Kingston-era `VID 0x0951` headsets, please also include the `VID:PID` from Device Manager.)*
+2. **Capture HID Trace Logs:**
+   Enable **Settings & Setup → HID Trace Logging** (or launch with `--hid-trace`) to record timestamped `TX` / `RX` / `TIMEOUT` hex frames to `%AppData%\Ungenuity\hid-trace.log` (created immediately when enabled; off by default).
+3. **Unsupported Models:**
+   For headsets without public protocol docs, a short Wireshark/USBPcap capture taken while toggling settings in HyperX NGENUITY is usually enough to build and test a new driver.
+
+## Roadmap
+
+- **Linux Host DSP & Packaging:** PipeWire / EasyEffects integration for host-side EQ and RNNoise mic DSP alongside `.deb` / AppImage releases.
+- **Additional HyperX USB & Wireless Headsets (Community-Driven):** Adding new models depends on real hardware dumps and testers—priority targets with documented HID protocols include Cloud II Wireless / Core Wireless, Cloud Flight / Flight S, Cloud Stinger Core / Stinger 2 Wireless, and Cloud II Wired (USB DAC).
+- **Out of Scope:** Pure 3.5 mm analog headsets without a USB DAC or wireless dongle expose no USB HID interface and cannot be controlled over HID.
+
+## Building & Packaging from Source
+
+Requires the [.NET 10 SDK](https://dotnet.microsoft.com/) on Windows 10/11 (`x64`) or Linux (`x64`).
+
+```powershell
+git clone [https://github.com/omarafifi-1/Ungenuity.git](https://github.com/omarafifi-1/Ungenuity.git)
+cd Ungenuity
+dotnet build Ungenuity.sln
+dotnet vstest tests/Ungenuity.Tests/bin/Debug/net10.0-windows/Ungenuity.Tests.dll
+dotnet run --project src/Ungenuity.App.Avalonia
+```
+
+### Automated Release Build (Windows `x64`)
+
+```powershell
+# Runs unit tests, single-file publish, portable ZIP, Inno Setup installer, and SHA256SUMS.txt
+# Requires Inno Setup 6.6+ / 7 (ISCC.exe)
+.\scripts\build-release.ps1 -Version 2.2.0
+```
+
+<details>
+<summary>Manual Publish Commands &amp; Project Layout</summary>
+
+```powershell
+# Windows x64 (single-file self-contained Ungenuity.exe)
+dotnet publish src/Ungenuity.App.Avalonia/Ungenuity.App.Avalonia.csproj -c Release -f net10.0-windows -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -p:DebugSymbols=false -p:DebugType=none
+
+# Linux x64 (framework-dependent)
+dotnet publish src/Ungenuity.App.Avalonia/Ungenuity.App.Avalonia.csproj -c Release -f net10.0-windows -r linux-x64 --self-contained false
+```
+
+- `src/Ungenuity.Core` — Domain models, `HeadsetCapabilities`, `HeadsetAudioTarget`, and driver/service contracts.
+- `src/Ungenuity.Presentation` — Shared cross-platform MVVM ViewModels and presentation services.
+- `src/Ungenuity.Hardware.Hid` — HidSharp Feature & Interrupt transports (`HidInterruptSession`), `FileHidTraceLogger`, `HeadsetDriverRegistry`, and HyperX drivers (`Cloud3Wired`, `Cloud3Wireless`, `Cloud3SWireless`, `CloudAlphaWireless`).
+- `src/Ungenuity.Audio.Windows` — Atomic Equalizer APO writer (`{ENDPOINT_GUID}` scoping), NAudio MTA COM dispatcher, locale-independent endpoint matching, `SpatialAudioService`, and JSON profile storage.
+- `src/Ungenuity.App.Avalonia` — Primary cross-platform Avalonia 12 desktop client (`win-x64` & `linux-x64`), system tray, and single-instance coordinator.
+- `src/Ungenuity.App` — Legacy WPF Windows client retained as a fallback.
+- `tools/Ungenuity.Probe` — Read-only HID & audio diagnostic CLI (`--dump`).
+- `tools/Ungenuity.UiSnapshots` — Headless Skia snapshot renderer and icon generator.
+- `tests/Ungenuity.Tests` — Unit, architecture-boundary, single-instance, and COM regression tests.
+- `installer/Ungenuity.iss` & `scripts/build-release.ps1` — Inno Setup installer and test-gated release packager.
+
+</details>
+
+## Third-Party Components & Attribution
+
+Ungenuity does **not** bundle third-party binaries in this repository or its release archives. Optional companion tools installed via the Windows setup wizard are downloaded directly from their official maintainers:
+
+- **Equalizer APO** — [`GPL-2.0-or-later`](https://sourceforge.net/projects/equalizerapo/)
+- **RNNoise VST (`noise-suppression-for-voice`)** — [`GPL-3.0-only`](https://github.com/werman/noise-suppression-for-voice)
+- **NirSoft SoundVolumeView** — Freeware ([nirsoft.net](https://www.nirsoft.net/utils/sound_volume_view.html))
+
+USB HID protocol constants in [docs/PROTOCOL.md](docs/PROTOCOL.md) incorporate community reverse-engineering from [HyperHeadset](https://github.com/LennardKittner/HyperHeadset) (MIT), [HyperXWM](https://github.com/Icosane/HyperXWM) (MIT), [HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT), [cloud3s-web-control](https://github.com/nicolai-b/cloud3s-web-control) (MIT / Public Domain), and [HeadsetControl #486](https://github.com/Sapd/HeadsetControl/issues/486).
+
+## Disclaimer & License
+
+Ungenuity is an independent open-source project and is not affiliated with, endorsed by, or sponsored by HP Inc. or HyperX.
+
+Licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENCE).
