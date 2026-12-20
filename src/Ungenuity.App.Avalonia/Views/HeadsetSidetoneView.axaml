@@ -217,11 +217,13 @@
                          Text="{Binding DeviceDiagnostics.AutoPowerOffDisplay}" />
             </Grid>
 
-            <controls:SegmentedModePill SelectedIndex="{Binding DeviceDiagnostics.AutoPowerOffPresetIndex, Mode=TwoWay}">
-              <controls:SegmentedModeItem Content="Never" />
-              <controls:SegmentedModeItem Content="10 min" />
-              <controls:SegmentedModeItem Content="20 min" />
-              <controls:SegmentedModeItem Content="30 min" />
+            <controls:SegmentedModePill ItemsSource="{Binding DeviceDiagnostics.AutoPowerOffPresetOptions}"
+                                        SelectedIndex="{Binding DeviceDiagnostics.AutoPowerOffPresetIndex, Mode=TwoWay}">
+              <controls:SegmentedModePill.ItemTemplate>
+                <DataTemplate x:DataType="pvm:AutoPowerOffPresetOption">
+                  <TextBlock Text="{Binding Label}" />
+                </DataTemplate>
+              </controls:SegmentedModePill.ItemTemplate>
             </controls:SegmentedModePill>
           </StackPanel>
 

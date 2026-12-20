@@ -44,4 +44,57 @@ internal interface IHidInterruptTransport
         int minimumOutputReportLength,
         byte? requiredReportId,
         string? devicePath = null);
+
+    bool TryOpenExactInterruptStream(
+        ushort vendorId,
+        ushort productId,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId,
+        [NotNullWhen(true)] out IHidInterruptStream? stream)
+    {
+        if (TryOpenInterruptStream(
+                vendorId,
+                productId,
+                usagePage,
+                usage,
+                exactInputReportLength,
+                exactOutputReportLength,
+                requiredReportId,
+                out IHidInterruptStream? candidate))
+        {
+            if (candidate.MaxInputReportLength == exactInputReportLength &&
+                candidate.MaxOutputReportLength == exactOutputReportLength)
+            {
+                stream = candidate;
+                return true;
+            }
+
+            candidate.Dispose();
+        }
+
+        stream = null;
+        return false;
+    }
+
+    bool IsExactInterruptDevicePresent(
+        ushort vendorId,
+        ushort productId,
+        ushort usagePage,
+        ushort usage,
+        int exactInputReportLength,
+        int exactOutputReportLength,
+        byte requiredReportId,
+        string? devicePath = null) =>
+        IsInterruptDevicePresent(
+            vendorId,
+            productId,
+            usagePage,
+            usage,
+            exactInputReportLength,
+            exactOutputReportLength,
+            requiredReportId,
+            devicePath);
 }

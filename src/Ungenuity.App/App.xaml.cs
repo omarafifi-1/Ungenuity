@@ -125,7 +125,7 @@ public partial class App : Application
 
         // Hardware drivers, trace logger & registry (never perform synchronous HID enumeration on the UI thread)
         services.AddSingleton<IHidTraceLogger>(_ => new FileHidTraceLogger(enabled: hidTraceEnabled));
-        services.AddSingleton<Cloud3WiredDriver>();
+        services.AddSingleton(sp => new Cloud3WiredDriver(sp.GetRequiredService<IHidTraceLogger>()));
         services.AddSingleton(sp =>
         {
             var registry = HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>());

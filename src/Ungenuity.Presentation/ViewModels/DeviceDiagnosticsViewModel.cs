@@ -18,6 +18,8 @@ public enum PrerequisiteStatusTone
     Warning,
 }
 
+public sealed record AutoPowerOffPresetOption(int Minutes, string Label);
+
 public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisposable
 {
     public const string EqualizerApoDownloadUrl = "https://sourceforge.net/projects/equalizerapo/files/1.4.2/";
@@ -37,6 +39,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     private IHeadsetDriver? _activeDriver;
     private SidetoneGainRange _sidetoneGainRange = SidetoneGainRange.Cloud3WiredDefault;
+    private IReadOnlyList<int> _supportedAutoPowerOffMinutes = IAutoPowerOffControl.DefaultSupportedMinutes;
     private CancellationTokenSource? _sidetoneDebounceCts;
     private CancellationTokenSource? _autoPowerOffDebounceCts;
     private bool _suppressHardwareWrites;
@@ -65,6 +68,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _sidetoneDebounceDelay = sidetoneDebounceDelay ?? DefaultSidetoneDebounceDelay;
 
         DiagnosticWarnings = [];
+        AutoPowerOffPresetOptions = [];
+        RebuildAutoPowerOffPresetOptions(IAutoPowerOffControl.DefaultSupportedMinutes);
         DeviceDisplayName = "No Headset";
         SidetoneUiPercent = 50;
         HidTraceLoggingEnabled = _hidTraceLogger?.IsEnabled ?? false;
@@ -99,6 +104,14 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         "hid-trace.log");
 
     public ObservableCollection<string> DiagnosticWarnings { get; }
+
+    public ObservableCollection<AutoPowerOffPresetOption> AutoPowerOffPresetOptions { get; }
+
+    public IReadOnlyList<int> SupportedAutoPowerOffMinutes => _supportedAutoPowerOffMinutes;
+
+    public int MinAutoPowerOffMinutes => _supportedAutoPowerOffMinutes.Count > 0 ? _supportedAutoPowerOffMinutes[0] : 0;
+
+    public int MaxAutoPowerOffMinutes => _supportedAutoPowerOffMinutes.Count > 0 ? _supportedAutoPowerOffMinutes[^1] : 60;
 
     [ObservableProperty]
     public partial bool IsConnected { get; set; }
@@ -143,6 +156,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public partial bool IsHardwareMicMuted { get; set; }
 
     [ObservableProperty]
+    public partial bool? IsBoomMicAttached { get; set; }
+
+    [ObservableProperty]
     public partial bool LaunchOnWindowsStartup { get; set; }
 
     [ObservableProperty]
@@ -183,6 +199,14 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool SupportsHardwareEq => Capabilities.HasFlag(HeadsetCapabilities.HardwareEq);
     public bool SupportsVoicePrompts => Capabilities.HasFlag(HeadsetCapabilities.VoicePrompts);
     public bool SupportsHardwareMicMuteEvents => Capabilities.HasFlag(HeadsetCapabilities.HardwareMicMuteEvents);
+    public bool SupportsBoomMicDetection => Capabilities.HasFlag(HeadsetCapabilities.BoomMicDetection);
+    public bool IsBoomMicDetached => SupportsBoomMicDetection && IsBoomMicAttached == false;
+    public string BoomMicStatusLabel => IsBoomMicAttached switch
+    {
+        true => "Attached",
+        false => "Detached",
+        null => "Connected",
+    };
     public bool IsExperimentalDriver => Capabilities.HasFlag(HeadsetCapabilities.Experimental);
     public bool IsStandby => ConnectionState == HeadsetConnectionState.Standby;
     public bool IsDisconnected => ConnectionState == HeadsetConnectionState.Disconnected;
@@ -323,6 +347,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             if (SupportsVoicePrompts) list.Add("Voice Prompts");
             if (SupportsHardwareEq) list.Add("On-Device Hardware EQ");
             if (SupportsHardwareMicMuteEvents) list.Add("Hardware Mic Mute");
+            if (SupportsBoomMicDetection) list.Add("Boom Mic Detection");
             if (list.Count == 0) list.Add("No USB HID Capabilities");
             return list;
         }
@@ -353,28 +378,29 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     public int AutoPowerOffPresetIndex
     {
-        get => AutoPowerOffMinutes switch
+        get
         {
-            0 => 0,
-            10 => 1,
-            20 => 2,
-            30 => 3,
-            _ => -1,
-        };
+            for (int i = 0; i < AutoPowerOffPresetOptions.Count; i++)
+            {
+                if (AutoPowerOffPresetOptions[i].Minutes == AutoPowerOffMinutes)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
         set
         {
-            int? minutes = value switch
+            if (value < 0 || value >= AutoPowerOffPresetOptions.Count)
             {
-                0 => 0,
-                1 => 10,
-                2 => 20,
-                3 => 30,
-                _ => null,
-            };
+                return;
+            }
 
-            if (minutes.HasValue && AutoPowerOffMinutes != minutes.Value)
+            int minutes = AutoPowerOffPresetOptions[value].Minutes;
+            if (AutoPowerOffMinutes != minutes)
             {
-                AutoPowerOffMinutes = minutes.Value;
+                AutoPowerOffMinutes = minutes;
             }
         }
     }
@@ -385,23 +411,34 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         ? SidetoneDbDisplay
         : $"≈ {SidetoneDbDisplay}";
 
+    public string SidetoneMonitoringSectionLabel =>
+        SupportsSidetoneLevel ? "MONITORING GAIN" : "SIDETONE STATE";
+
     public string SidetoneHardwareModeSummary => !SupportsAnySidetone
         ? "Not Supported"
-        : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
-            ? string.Create(CultureInfo.InvariantCulture, $"Discrete 0–{stepMax} Steps")
-            : SidetoneSliderIsBipolar
-                ? string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
-                : "Hardware Perceptual Curve";
+        : !SupportsSidetoneLevel
+            ? "Toggle Only (On / Off)"
+            : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
+                ? string.Create(CultureInfo.InvariantCulture, $"Discrete 0–{stepMax} Steps")
+                : SidetoneSliderIsBipolar
+                    ? string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
+                    : "Hardware Perceptual Curve";
 
     public bool IsSidetoneInteractive => IsConnected && (!SupportsSidetoneToggle || SidetoneEnabled);
 
-    public double SidetoneArcValue => IsSidetoneInteractive ? SidetoneUiPercent : 0.0;
+    public double SidetoneArcValue => !IsSidetoneInteractive
+        ? 0.0
+        : SupportsSidetoneLevel
+            ? SidetoneUiPercent
+            : 100.0;
 
     public string SidetoneHeroReadout => (SupportsSidetoneToggle && !SidetoneEnabled)
         ? "OFF"
-        : SidetoneDbDisplay;
+        : !SupportsSidetoneLevel
+            ? "ON"
+            : SidetoneDbDisplay;
 
     public string SidetoneArcCenterText
     {
@@ -410,6 +447,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             if (SupportsSidetoneToggle && !SidetoneEnabled)
             {
                 return "OFF";
+            }
+
+            if (!SupportsSidetoneLevel)
+            {
+                return "ON";
             }
 
             if (_sidetoneGainRange.DiscreteStepMax is int maxStep and > 0)
@@ -425,7 +467,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    public string SidetoneArcCaption => (SupportsSidetoneToggle && !SidetoneEnabled)
+    public string SidetoneArcCaption => (SupportsSidetoneToggle && !SidetoneEnabled) || !SupportsSidetoneLevel
         ? "SIDETONE"
         : _sidetoneGainRange.DiscreteStepMax.HasValue
             ? "LEVEL"
@@ -534,15 +576,17 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    public string SidetoneLevelDescription => _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
-        ? string.Create(
-            CultureInfo.InvariantCulture,
-            $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
-        : _sidetoneGainRange.UsePerceptualCurve
-            ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
-            : string.Create(
+    public string SidetoneLevelDescription => SupportsSidetoneToggle && !SupportsSidetoneLevel
+        ? "Hardware sidetone on this headset is toggle-only (no hardware gain level control)."
+        : _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+            ? string.Create(
                 CultureInfo.InvariantCulture,
-                $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
+                $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
+            : _sidetoneGainRange.UsePerceptualCurve
+                ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+                : string.Create(
+                    CultureInfo.InvariantCulture,
+                    $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
@@ -551,6 +595,10 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         SidetoneGainRange nextGainRange = (driver as ISidetoneControl)?.SidetoneGainRange ?? SidetoneGainRange.Cloud3WiredDefault;
         bool gainRangeChanged = nextGainRange != _sidetoneGainRange;
         _sidetoneGainRange = nextGainRange;
+
+        IReadOnlyList<int> nextPresets = (driver as IAutoPowerOffControl)?.SupportedAutoPowerOffMinutes
+            ?? IAutoPowerOffControl.DefaultSupportedMinutes;
+        SyncAutoPowerOffPresets(nextPresets);
 
         if (driver is null)
         {
@@ -564,6 +612,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             BatteryPercent = 0;
             IsCharging = false;
             IsHardwareMicMuted = false;
+            IsBoomMicAttached = null;
             if (gainRangeChanged)
             {
                 NotifySidetonePresentation();
@@ -596,6 +645,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             BatteryPercent = 0;
             IsCharging = false;
             IsHardwareMicMuted = false;
+            IsBoomMicAttached = null;
         }
     }
 
@@ -615,6 +665,26 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public void UpdateHardwareMicMuteState(bool muted)
     {
         IsHardwareMicMuted = muted;
+    }
+
+    public void UpdateBoomMicState(bool? attached)
+    {
+        IsBoomMicAttached = attached;
+    }
+
+    public void ApplySidetoneEnabledSilently(bool enabled)
+    {
+        CancelPendingSidetoneDebounce();
+
+        _suppressHardwareWrites = true;
+        try
+        {
+            SidetoneEnabled = enabled;
+        }
+        finally
+        {
+            _suppressHardwareWrites = false;
+        }
     }
 
     public void ApplyHardwareTelemetrySilently(
@@ -1005,12 +1075,16 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(SupportsHardwareEq));
         OnPropertyChanged(nameof(SupportsVoicePrompts));
         OnPropertyChanged(nameof(SupportsHardwareMicMuteEvents));
+        OnPropertyChanged(nameof(SupportsBoomMicDetection));
+        OnPropertyChanged(nameof(IsBoomMicDetached));
         OnPropertyChanged(nameof(IsExperimentalDriver));
         OnPropertyChanged(nameof(HasWirelessPowerFeatures));
         OnPropertyChanged(nameof(ShowWiredHardwareInfoCard));
         OnPropertyChanged(nameof(SupportedCapabilitiesList));
         OnPropertyChanged(nameof(CapabilitiesSummary));
+        OnPropertyChanged(nameof(SidetoneMonitoringSectionLabel));
         OnPropertyChanged(nameof(SidetoneHardwareModeSummary));
+        NotifySidetonePresentation();
         NotifyConnectionAndBatteryPresentation();
     }
 
@@ -1116,11 +1190,23 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         _ = ApplyHardwareEqNowAsync(value);
     }
 
+    partial void OnIsBoomMicAttachedChanged(bool? value)
+    {
+        OnPropertyChanged(nameof(IsBoomMicDetached));
+        OnPropertyChanged(nameof(BoomMicStatusLabel));
+    }
+
     partial void OnHidTraceLoggingEnabledChanged(bool value)
     {
         if (_hidTraceLogger is not null)
         {
             _hidTraceLogger.IsEnabled = value;
+            if (value)
+            {
+                _hidTraceLogger.LogInfo(
+                    "Trace",
+                    $"HID trace logging enabled (Active device: {DeviceDisplayName}, {UsbVidPidDisplay}).");
+            }
         }
     }
 
@@ -1398,7 +1484,61 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(SidetoneSliderMidLabel));
         OnPropertyChanged(nameof(SidetoneSliderMaxLabel));
         OnPropertyChanged(nameof(SidetoneSliderValue));
+        OnPropertyChanged(nameof(SidetoneMonitoringSectionLabel));
         OnPropertyChanged(nameof(SidetoneHardwareModeSummary));
+    }
+
+    private void SyncAutoPowerOffPresets(IReadOnlyList<int> nextPresets)
+    {
+        if (nextPresets.Count == 0)
+        {
+            nextPresets = IAutoPowerOffControl.DefaultSupportedMinutes;
+        }
+
+        if (_supportedAutoPowerOffMinutes.SequenceEqual(nextPresets))
+        {
+            return;
+        }
+
+        _supportedAutoPowerOffMinutes = nextPresets.ToArray();
+        RebuildAutoPowerOffPresetOptions(_supportedAutoPowerOffMinutes);
+
+        if (!_supportedAutoPowerOffMinutes.Contains(AutoPowerOffMinutes) &&
+            !_supportedAutoPowerOffMinutes.Contains(0))
+        {
+            int fallback = AutoPowerOffMinutes <= 0
+                ? _supportedAutoPowerOffMinutes[^1]
+                : _supportedAutoPowerOffMinutes
+                    .OrderBy(m => Math.Abs(m - AutoPowerOffMinutes))
+                    .First();
+
+            _suppressHardwareWrites = true;
+            try
+            {
+                AutoPowerOffMinutes = fallback;
+            }
+            finally
+            {
+                _suppressHardwareWrites = false;
+            }
+        }
+
+        OnPropertyChanged(nameof(SupportedAutoPowerOffMinutes));
+        OnPropertyChanged(nameof(MinAutoPowerOffMinutes));
+        OnPropertyChanged(nameof(MaxAutoPowerOffMinutes));
+        OnPropertyChanged(nameof(AutoPowerOffPresetIndex));
+    }
+
+    private void RebuildAutoPowerOffPresetOptions(IReadOnlyList<int> minutesList)
+    {
+        AutoPowerOffPresetOptions.Clear();
+        foreach (int minutes in minutesList)
+        {
+            string label = minutes <= 0
+                ? "Never"
+                : string.Create(CultureInfo.InvariantCulture, $"{minutes} min");
+            AutoPowerOffPresetOptions.Add(new AutoPowerOffPresetOption(minutes, label));
+        }
     }
 
     private void NotifyConnectionAndBatteryPresentation()

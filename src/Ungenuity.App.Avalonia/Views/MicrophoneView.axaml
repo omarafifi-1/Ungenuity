@@ -14,9 +14,15 @@
                             Padding="{DynamicResource PageCardPadding}"
                             IsActive="{Binding !Microphone.IsEffectivelyMuted}">
       <controls:CardContainer.HeaderRight>
-        <controls:StatusPill Classes="compact"
-                             Tone="{Binding Microphone.IsEffectivelyMuted, Converter={StaticResource BoolToMicMuteToneConverter}}"
-                             Content="{Binding Microphone.MicMuteStatusLabel}" />
+        <StackPanel Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+          <controls:StatusPill Classes="compact"
+                               IsVisible="{Binding Microphone.SupportsBoomMicDetection}"
+                               Tone="{Binding Microphone.IsBoomMicDetached, Converter={StaticResource BoolToMicMuteToneConverter}}"
+                               Content="{Binding Microphone.BoomMicStatusLabel}" />
+          <controls:StatusPill Classes="compact"
+                               Tone="{Binding Microphone.IsEffectivelyMuted, Converter={StaticResource BoolToMicMuteToneConverter}}"
+                               Content="{Binding Microphone.MicMuteStatusLabel}" />
+        </StackPanel>
       </controls:CardContainer.HeaderRight>
 
       <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="14">
@@ -95,6 +101,33 @@
                          Classes="secondary-text"
                          VerticalAlignment="Center"
                          Text="{Binding Microphone.MicMuteSourceNote}"
+                         TextWrapping="Wrap" />
+            </Grid>
+          </Border>
+
+          <!-- Amber Warning Banner for Detached Physical Boom Mic -->
+          <Border Background="{DynamicResource StatusWarningTint}"
+                  BorderBrush="{DynamicResource StatusWarningBorder}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="12,8"
+                  IsVisible="{Binding Microphone.IsBoomMicDetached}">
+            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+              <Path Grid.Column="0"
+                    Width="14"
+                    Height="14"
+                    Stretch="Uniform"
+                    VerticalAlignment="Center"
+                    Stroke="{DynamicResource StatusWarning}"
+                    StrokeThickness="1.8"
+                    StrokeLineCap="Round"
+                    StrokeJoin="Round"
+                    Data="{DynamicResource IconMicOff}" />
+              <TextBlock Grid.Column="1"
+                         Classes="secondary-text"
+                         Foreground="{DynamicResource StatusWarning}"
+                         VerticalAlignment="Center"
+                         Text="{Binding Microphone.BoomMicStatusNote}"
                          TextWrapping="Wrap" />
             </Grid>
           </Border>

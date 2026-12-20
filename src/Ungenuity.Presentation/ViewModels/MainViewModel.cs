@@ -32,6 +32,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly IPlatformShellService? _platformShell;
     private readonly Lock _driverStateGate = new();
 
+    private readonly IHeadsetDriver _injectedDriver;
     private IHeadsetDriver _activeDriver;
     private bool _ownsActiveDriver;
     private HeadsetConnectionState _lastObservedConnectionState;
@@ -83,6 +84,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         UpdateViewModel? updates = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
+        _injectedDriver = _activeDriver;
         _profileStore = profileStore ?? throw new ArgumentNullException(nameof(profileStore));
         _audioEndpointService = audioEndpointService ?? throw new ArgumentNullException(nameof(audioEndpointService));
         _profileApplier = profileApplier ?? throw new ArgumentNullException(nameof(profileApplier));
@@ -232,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             p => string.Equals(p.Id, activeProfileId, StringComparison.OrdinalIgnoreCase))
             ?? loadedProfiles.FirstOrDefault();
 
-        TryDiscoverPreferredDriver();
+        await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
         ApplyActiveDriverAudioTarget(_activeDriver);
         AttachDriverEvents(_activeDriver);
         _audioEndpointService.EndpointVolumeChanged += OnEndpointVolumeChanged;
@@ -914,6 +916,19 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
+            bool driverSwapped = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
+            if (driverSwapped)
+            {
+                ApplyActiveDriverAudioTarget(_activeDriver);
+                AttachDriverEvents(_activeDriver);
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    Microphone.IsHardwareMicMuted = false;
+                    Microphone.IsBoomMicAttached = null;
+                    UpdateDriverPresentation();
+                }).ConfigureAwait(false);
+            }
+
             HeadsetConnectionState previousState = _activeDriver.ConnectionState;
             using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
             await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
@@ -1013,6 +1028,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             if (newState != HeadsetConnectionState.Connected)
             {
                 Microphone.IsHardwareMicMuted = false;
+                Microphone.IsBoomMicAttached = null;
+                DeviceDiagnostics.UpdateBoomMicState(null);
             }
 
             UpdateDriverPresentation();
@@ -1099,6 +1116,43 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnDriverBoomMicAttachedChanged(object? sender, bool attached)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            Microphone.IsBoomMicAttached = attached;
+            DeviceDiagnostics.UpdateBoomMicState(attached);
+        });
+    }
+
+    private void OnDriverSidetoneEnabledChanged(object? sender, bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DeviceDiagnostics.ApplySidetoneEnabledSilently(enabled);
+        });
+    }
+
     private void OnEndpointVolumeChanged(object? sender, AudioVolumeChangedEventArgs e)
     {
         if (_disposed)
@@ -1125,7 +1179,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 if (_activeDriver.ConnectionState == HeadsetConnectionState.Disconnected)
                 {
-                    if (TryDiscoverPreferredDriver())
+                    if (await TryDiscoverPreferredDriverAsync().ConfigureAwait(false))
                     {
                         ApplyActiveDriverAudioTarget(_activeDriver);
                         AttachDriverEvents(_activeDriver);
@@ -1158,6 +1212,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private void UpdateDriverPresentation()
     {
         DeviceDiagnostics.UpdateDriverState(_activeDriver);
+        Microphone.SupportsBoomMicDetection = DeviceDiagnostics.SupportsBoomMicDetection;
+        if (!DeviceDiagnostics.IsConnected)
+        {
+            Microphone.IsBoomMicAttached = null;
+        }
         NotifyEqStatusPresentation();
 
         if (_activeDriver.ConnectionState == HeadsetConnectionState.Connected &&
@@ -1190,6 +1249,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         int? batteryPercent = null;
         bool? isCharging = null;
         bool? hardwareMicMuted = null;
+        bool? boomMicAttached = null;
         int? autoPowerOffMinutes = null;
         bool? voicePromptsEnabled = null;
         bool? hardwareEqEnabled = null;
@@ -1218,6 +1278,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (caps.HasFlag(HeadsetCapabilities.HardwareMicMuteEvents) && driver is IHardwareMicMuteMonitor micMuteMonitor)
         {
             hardwareMicMuted = micMuteMonitor.IsHardwareMicMuted;
+        }
+
+        if (caps.HasFlag(HeadsetCapabilities.BoomMicDetection) && driver is IBoomMicMonitor boomMicMonitor)
+        {
+            boomMicAttached = boomMicMonitor.IsBoomMicAttached;
         }
 
         UserProfile? baseline = SelectedProfile;
@@ -1292,6 +1357,12 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                     DeviceDiagnostics.UpdateHardwareMicMuteState(hardwareMicMuted.Value);
                 }
 
+                if (boomMicAttached.HasValue)
+                {
+                    Microphone.IsBoomMicAttached = boomMicAttached.Value;
+                    DeviceDiagnostics.UpdateBoomMicState(boomMicAttached.Value);
+                }
+
                 if (autoPowerOffMinutes.HasValue || voicePromptsEnabled.HasValue || hardwareEqEnabled.HasValue)
                 {
                     DeviceDiagnostics.ApplyHardwareTelemetrySilently(
@@ -1342,7 +1413,13 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
     }
 
-    private bool TryDiscoverPreferredDriver()
+    private static bool IsSameDriver(IHeadsetDriver current, IHeadsetDriver candidate) =>
+        ReferenceEquals(current, candidate) ||
+        (current.GetType() == candidate.GetType() &&
+         current.VendorId == candidate.VendorId &&
+         current.ProductId == candidate.ProductId);
+
+    private async Task<bool> TryDiscoverPreferredDriverAsync()
     {
         if (_driverDiscovery is null)
         {
@@ -1350,23 +1427,68 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         IHeadsetDriver? discovered = _driverDiscovery.DiscoverPreferredDriver();
-        if (discovered is null || discovered.GetType() == _activeDriver.GetType())
+        IHeadsetDriver? previous = null;
+        bool previousOwned = false;
+        bool disposeUnusedDiscovered = false;
+
+        lock (_driverStateGate)
         {
+            if (discovered is null || IsSameDriver(_activeDriver, discovered))
+            {
+                disposeUnusedDiscovered =
+                    discovered is not null &&
+                    !ReferenceEquals(discovered, _activeDriver) &&
+                    !ReferenceEquals(discovered, _injectedDriver);
+            }
+            else
+            {
+                previous = _activeDriver;
+                previousOwned = _ownsActiveDriver;
+                _activeDriver = discovered;
+                _ownsActiveDriver = !ReferenceEquals(discovered, _injectedDriver);
+                _lastObservedConnectionState = _activeDriver.ConnectionState;
+            }
+        }
+
+        if (previous is null)
+        {
+            if (disposeUnusedDiscovered && discovered is not null)
+            {
+                try
+                {
+                    await discovered.DisposeAsync().ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException)
+                {
+                    StartupLogger.LogException("DisposeUnusedDiscoveredDriver", ex);
+                }
+            }
+
             return false;
         }
 
-        IHeadsetDriver previous = _activeDriver;
         DetachDriverEvents(previous);
-        if (_ownsActiveDriver)
+        if (previousOwned)
         {
-            _ = previous.DisposeAsync();
+            try
+            {
+                await previous.DisposeAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StartupLogger.LogException("DisposePreviousDriver", ex);
+            }
         }
-
-        _activeDriver = discovered;
-        _ownsActiveDriver = true;
-        lock (_driverStateGate)
+        else if (previous.ConnectionState != HeadsetConnectionState.Disconnected)
         {
-            _lastObservedConnectionState = _activeDriver.ConnectionState;
+            try
+            {
+                await previous.DisconnectAsync().ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException)
+            {
+                StartupLogger.LogException("DisconnectPreviousDriver", ex);
+            }
         }
 
         return true;
@@ -1436,6 +1558,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             micMuteMonitor.HardwareMicMuteChanged += OnDriverHardwareMicMuteChanged;
         }
+
+        if (driver is IBoomMicMonitor boomMicMonitor)
+        {
+            boomMicMonitor.BoomMicAttachedChanged += OnDriverBoomMicAttachedChanged;
+        }
+
+        if (driver is ISidetoneControl sidetoneControl)
+        {
+            sidetoneControl.SidetoneEnabledChanged += OnDriverSidetoneEnabledChanged;
+        }
     }
 
     private void DetachDriverEvents(IHeadsetDriver driver)
@@ -1452,6 +1584,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (driver is IHardwareMicMuteMonitor micMuteMonitor)
         {
             micMuteMonitor.HardwareMicMuteChanged -= OnDriverHardwareMicMuteChanged;
+        }
+
+        if (driver is IBoomMicMonitor boomMicMonitor)
+        {
+            boomMicMonitor.BoomMicAttachedChanged -= OnDriverBoomMicAttachedChanged;
+        }
+
+        if (driver is ISidetoneControl sidetoneControl)
+        {
+            sidetoneControl.SidetoneEnabledChanged -= OnDriverSidetoneEnabledChanged;
         }
     }
 

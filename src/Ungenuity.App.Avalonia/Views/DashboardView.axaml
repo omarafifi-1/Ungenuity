@@ -55,7 +55,8 @@
             </Grid>
           </Border>
 
-          <Border Padding="0,8,0,0">
+          <Border Padding="0,8,0,0"
+                  IsVisible="{Binding !Microphone.SupportsBoomMicDetection}">
             <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
               <TextBlock Grid.Column="0"
                          Classes="muted-text"
@@ -72,6 +73,50 @@
                          VerticalAlignment="Center"
                          IsVisible="{Binding Microphone.IsEffectivelyMuted}"
                          Text="{Binding Microphone.MicMuteStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <Border BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="0,0,0,1"
+                  Padding="0,8"
+                  IsVisible="{Binding Microphone.SupportsBoomMicDetection}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Mic Mute" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding !Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicMuteStatusLabel}" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-warning"
+                         FontSize="11"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding Microphone.IsEffectivelyMuted}"
+                         Text="{Binding Microphone.MicMuteStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <Border Padding="0,8,0,0"
+                  IsVisible="{Binding Microphone.SupportsBoomMicDetection}">
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <TextBlock Grid.Column="0"
+                         Classes="muted-text"
+                         VerticalAlignment="Center"
+                         Text="Boom Mic" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-sm"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding !Microphone.IsBoomMicDetached}"
+                         Text="{Binding Microphone.BoomMicStatusLabel}" />
+              <TextBlock Grid.Column="1"
+                         Classes="metric-warning"
+                         FontSize="11"
+                         VerticalAlignment="Center"
+                         IsVisible="{Binding Microphone.IsBoomMicDetached}"
+                         Text="{Binding Microphone.BoomMicStatusLabel}" />
             </Grid>
           </Border>
         </StackPanel>
@@ -442,13 +487,14 @@
           <StackPanel Spacing="10">
             <TextBlock Classes="card-header"
                        HorizontalAlignment="Center"
-                       Text="MONITORING GAIN" />
+                       Text="{Binding DeviceDiagnostics.SidetoneMonitoringSectionLabel}" />
 
             <TextBlock Classes="metric-lg"
                        HorizontalAlignment="Center"
                        Text="{Binding DeviceDiagnostics.SidetoneHeroReadout}" />
 
-            <StackPanel Spacing="5">
+            <StackPanel Spacing="5"
+                        IsVisible="{Binding DeviceDiagnostics.SupportsSidetoneLevel}">
               <ProgressBar Classes="sidetone-bar"
                            Classes.off="{Binding !DeviceDiagnostics.IsSidetoneInteractive}"
                            IsHitTestVisible="False"

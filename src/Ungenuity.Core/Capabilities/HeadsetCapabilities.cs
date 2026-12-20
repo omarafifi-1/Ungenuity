@@ -12,4 +12,5 @@ public enum HeadsetCapabilities
     VoicePrompts = 1 << 5,
     HardwareMicMuteEvents = 1 << 6,
     Experimental = 1 << 7,
+    BoomMicDetection = 1 << 8,
 }

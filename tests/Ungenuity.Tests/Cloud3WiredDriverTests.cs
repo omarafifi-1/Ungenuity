@@ -224,6 +224,45 @@ public sealed class Cloud3WiredDriverTests
         Assert.Equal(["Set:06", "Get:20", "Set:85"], stream.OperationTrace);
     }
 
+    [Fact]
+    public async Task TraceLogger_LogsConnectDisconnectSetFeatureTxAndGetFeatureRx()
+    {
+        var stream = new FakeHidFeatureStream { SidetoneEnabledResponse = 0x01 };
+        var transport = new FakeHidFeatureTransport { CurrentStream = stream, IsPresent = true };
+        var traceLogger = new RecordingTraceLogger();
+        await using var driver = new Cloud3WiredDriver(transport, TimeSpan.Zero, traceLogger);
+
+        await driver.ConnectAsync();
+        bool enabled = await driver.GetSidetoneEnabledAsync();
+        await driver.SetSidetoneLevelAsync(50);
+        await driver.DisconnectAsync();
+
+        Assert.True(enabled);
+
+        const string expectedLabel = "HyperX Cloud III Wired (0x089D)";
+        Assert.Contains(traceLogger.InfoEntries, e => e.Label == expectedLabel && e.Message.Contains("Connected", StringComparison.Ordinal));
+        Assert.Contains(traceLogger.InfoEntries, e => e.Label == expectedLabel && e.Message.Contains("Disconnected", StringComparison.Ordinal));
+
+        Assert.Contains(traceLogger.TxEntries, e =>
+            e.Label == expectedLabel &&
+            e.Report.Length == Cloud3WiredPacketBuilder.ReportLength &&
+            e.Report[0] == 0x20 &&
+            e.Report[1] == 0x06);
+        Assert.Contains(traceLogger.TxEntries, e =>
+            e.Label == expectedLabel &&
+            e.Report.Length == Cloud3WiredPacketBuilder.ReportLength &&
+            e.Report[0] == 0x20 &&
+            e.Report[1] == 0x85 &&
+            e.Report[2] == 0xDF);
+
+        Assert.Contains(traceLogger.RxEntries, e =>
+            e.Label == expectedLabel &&
+            e.Report.Length == Cloud3WiredPacketBuilder.ReportLength &&
+            e.Report[0] == 0x20 &&
+            e.Report[1] == 0x06 &&
+            e.Report[2] == 0x01);
+    }
+
     private static void AssertFramePrefix(byte[] frame, byte b0, byte b1, byte b2)
     {
         Assert.Equal(Cloud3WiredPacketBuilder.ReportLength, frame.Length);
@@ -318,5 +357,26 @@ public sealed class Cloud3WiredDriverTests
         }
 
         public void Dispose() => IsDisposed = true;
+    }
+
+    private sealed class RecordingTraceLogger : IHidTraceLogger
+    {
+        public bool IsEnabled { get; set; } = true;
+        public string LogFilePath => "memory";
+
+        public List<(string Label, byte[] Report)> TxEntries { get; } = [];
+        public List<(string Label, byte[] Report)> RxEntries { get; } = [];
+        public List<(string Label, string Message)> InfoEntries { get; } = [];
+
+        public void LogTx(string deviceLabel, ReadOnlySpan<byte> report) =>
+            TxEntries.Add((deviceLabel, report.ToArray()));
+
+        public void LogRx(string deviceLabel, ReadOnlySpan<byte> report) =>
+            RxEntries.Add((deviceLabel, report.ToArray()));
+
+        public void LogTimeout(string deviceLabel, string operation, TimeSpan timeout) { }
+
+        public void LogInfo(string deviceLabel, string message) =>
+            InfoEntries.Add((deviceLabel, message));
     }
 }

@@ -791,6 +791,69 @@ public sealed class MainViewModelTests
         Assert.All(harness.DspWriter.AppliedPlaybackCalls.Last().Eq.Bands, b => Assert.Equal(0.0, b.GainDb));
     }
 
+    [Fact]
+    public async Task ReconnectHeadset_HotPluggedWirelessDriver_SwapsDriverRebindsEventsAndAudioTargetAndConnects()
+    {
+        var fallbackDriver = new MockHeadsetDriver(
+            HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel)
+        {
+            ThrowOnConnect = true,
+        };
+        var discovery = new MutableDiscovery { Preferred = null };
+
+        using var harness = new TestHarness(
+            fallbackDriver.Capabilities,
+            customDriver: fallbackDriver,
+            driverDiscovery: discovery);
+
+        await harness.MainViewModel.InitializeAsync();
+
+        DeviceDiagnosticsViewModel diag = harness.MainViewModel.DeviceDiagnostics;
+        Assert.Equal(HeadsetConnectionState.Disconnected, diag.ConnectionState);
+        Assert.Equal(fallbackDriver.DisplayName, diag.DeviceDisplayName);
+        Assert.Equal(HeadsetAudioTarget.Cloud3Wired, harness.EndpointService.LastAudioTarget);
+
+        // Simulate hot-plugging a wireless headset after startup.
+        var wirelessDriver = new FakeWirelessDriver(HeadsetAudioTarget.CloudAlphaWireless)
+        {
+            InitialStateOnConnect = HeadsetConnectionState.Connected,
+            BatteryPercent = 77,
+            Charging = true,
+        };
+        discovery.Preferred = wirelessDriver;
+
+        await diag.ReconnectHeadsetCommand.ExecuteAsync(null);
+        await WaitUntilAsync(() => diag.HasBatteryReading);
+
+        Assert.Equal(1, wirelessDriver.ConnectCalls);
+        Assert.Equal(HeadsetConnectionState.Connected, diag.ConnectionState);
+        Assert.True(diag.IsConnected);
+        Assert.Equal(wirelessDriver.DisplayName, diag.DeviceDisplayName);
+        Assert.True(diag.SupportsBatteryStatus);
+        Assert.Equal(77, diag.BatteryPercent);
+        Assert.True(diag.IsCharging);
+        Assert.Equal(HeadsetAudioTarget.CloudAlphaWireless, harness.EndpointService.LastAudioTarget);
+        Assert.Equal(HeadsetAudioTarget.CloudAlphaWireless, harness.DspWriter.LastAudioTarget);
+        Assert.Equal(HeadsetAudioTarget.CloudAlphaWireless, harness.SpatialService.LastAudioTarget);
+
+        // Verify events are bound to the new wireless driver and detached from the old fallback driver.
+        wirelessDriver.SimulateBatteryStatus(new BatteryStatus(65, IsCharging: false));
+        await WaitUntilAsync(() => diag.BatteryPercent == 65 && !diag.IsCharging);
+
+        fallbackDriver.SimulateConnectionChanged(false);
+        Assert.Equal(HeadsetConnectionState.Connected, diag.ConnectionState);
+        Assert.Equal(65, diag.BatteryPercent);
+
+        // Swapping away from an owned discovered driver disposes it cleanly.
+        fallbackDriver.ThrowOnConnect = false;
+        discovery.Preferred = fallbackDriver;
+        await diag.ReconnectHeadsetCommand.ExecuteAsync(null);
+
+        Assert.True(wirelessDriver.IsDisposed);
+        Assert.Equal(fallbackDriver.DisplayName, diag.DeviceDisplayName);
+        Assert.Equal(HeadsetAudioTarget.Cloud3Wired, harness.EndpointService.LastAudioTarget);
+    }
+
     private static string? TryReadAllText(string path)
     {
         try
@@ -1137,6 +1200,7 @@ public sealed class MainViewModelTests
         public event EventHandler<bool>? ConnectionChanged;
         public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
 
+        public bool ThrowOnConnect { get; set; }
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
         public List<bool> HardwareEqEnabledWrites { get; } = [];
@@ -1144,6 +1208,11 @@ public sealed class MainViewModelTests
 
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
+            if (ThrowOnConnect)
+            {
+                throw new IOException("Headset not found.");
+            }
+
             IsConnected = true;
             ConnectionChanged?.Invoke(this, true);
             ConnectionStateChanged?.Invoke(this, HeadsetConnectionState.Connected);
@@ -1193,6 +1262,12 @@ public sealed class MainViewModelTests
         public IHeadsetDriver? DiscoverPreferredDriver() => preferred;
     }
 
+    private sealed class MutableDiscovery : IHeadsetDriverDiscovery
+    {
+        public IHeadsetDriver? Preferred { get; set; }
+        public IHeadsetDriver? DiscoverPreferredDriver() => Preferred;
+    }
+
     private sealed class FakeWirelessDriver(HeadsetAudioTarget audioTarget, bool isExperimental = false)
         : IHeadsetDriver,
           ISidetoneControl,
@@ -1228,6 +1303,7 @@ public sealed class MainViewModelTests
         public bool? HardwareEqEnabled { get; set; }
 
         public int ConnectCalls { get; private set; }
+        public bool IsDisposed { get; private set; }
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
         public List<bool> HardwareEqEnabledWrites { get; } = [];
@@ -1320,6 +1396,10 @@ public sealed class MainViewModelTests
             return Task.CompletedTask;
         }
 
-        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+        public ValueTask DisposeAsync()
+        {
+            IsDisposed = true;
+            return ValueTask.CompletedTask;
+        }
     }
 }

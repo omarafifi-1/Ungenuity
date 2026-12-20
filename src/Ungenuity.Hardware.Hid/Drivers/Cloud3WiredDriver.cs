@@ -15,8 +15,11 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
     public const HeadsetCapabilities SupportedCapabilities =
         HeadsetCapabilities.SidetoneToggle | HeadsetCapabilities.SidetoneLevel;
 
+    private static readonly string TraceLabel = $"{DefaultDisplayName} (0x{Cloud3WiredPacketBuilder.ProductId:X4})";
+
     private readonly SemaphoreSlim _ioLock = new(1, 1);
     private readonly IHidFeatureTransport _transport;
+    private readonly IHidTraceLogger? _traceLogger;
     private readonly TimeSpan _queryResponseDelay;
     private readonly CancellationTokenSource _disposeCts = new();
 
@@ -26,20 +29,27 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
     private bool _watcherSubscribed;
     private bool _disposed;
 
-    public Cloud3WiredDriver()
+    public Cloud3WiredDriver(IHidTraceLogger? traceLogger = null)
         : this(
             new HidSharpFeatureTransport(),
-            TimeSpan.FromMilliseconds(Cloud3WiredPacketBuilder.QueryResponseDelayMs))
+            TimeSpan.FromMilliseconds(Cloud3WiredPacketBuilder.QueryResponseDelayMs),
+            traceLogger)
     {
     }
 
-    internal Cloud3WiredDriver(IHidFeatureTransport transport, TimeSpan queryResponseDelay)
+    internal Cloud3WiredDriver(
+        IHidFeatureTransport transport,
+        TimeSpan queryResponseDelay,
+        IHidTraceLogger? traceLogger = null)
     {
         _transport = transport ?? throw new ArgumentNullException(nameof(transport));
+        _traceLogger = traceLogger;
         _queryResponseDelay = queryResponseDelay < TimeSpan.Zero
             ? throw new ArgumentOutOfRangeException(nameof(queryResponseDelay))
             : queryResponseDelay;
     }
+
+    internal IHidTraceLogger? TraceLogger => _traceLogger;
 
     public string DisplayName => DefaultDisplayName;
 
@@ -100,6 +110,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
                     out var newStream))
             {
                 notifyState = UpdateConnectedStateLocked(false);
+                _traceLogger?.LogInfo(TraceLabel, "Connect failed: HID control interface not found or could not be opened.");
                 throw new IOException(
                     $"HyperX Cloud III Wired HID control interface (VID 0x{Cloud3WiredPacketBuilder.VendorId:X4}, " +
                     $"PID 0x{Cloud3WiredPacketBuilder.ProductId:X4}, Usage 0x{Cloud3WiredPacketBuilder.TargetUsagePage:X4}:" +
@@ -111,6 +122,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
             _shouldStayConnected = true;
             EnsureWatcherSubscribedLocked();
             notifyState = UpdateConnectedStateLocked(true);
+            _traceLogger?.LogInfo(TraceLabel, $"Connected ({newStream.DevicePath}).");
         }
         finally
         {
@@ -138,6 +150,10 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
             UnsubscribeWatcherLocked();
             CloseStreamLocked();
             notifyState = UpdateConnectedStateLocked(false);
+            if (notifyState == false)
+            {
+                _traceLogger?.LogInfo(TraceLabel, "Disconnected.");
+            }
         }
         catch (ObjectDisposedException)
         {
@@ -295,6 +311,10 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
             UnsubscribeWatcherLocked();
             CloseStreamLocked();
             notifyState = UpdateConnectedStateLocked(false);
+            if (notifyState == false)
+            {
+                _traceLogger?.LogInfo(TraceLabel, "Disposed; disconnected.");
+            }
         }
         catch (ObjectDisposedException)
         {
@@ -316,6 +336,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
     private void ExecuteFeatureWriteLocked(byte[] frame)
     {
         var stream = EnsureConnectedStreamLocked();
+        _traceLogger?.LogTx(TraceLabel, frame);
         try
         {
             stream.SetFeature(frame);
@@ -329,6 +350,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
     private async Task<byte[]> ExecuteFeatureQueryLockedAsync(byte[] requestFrame, CancellationToken cancellationToken)
     {
         var stream = EnsureConnectedStreamLocked();
+        _traceLogger?.LogTx(TraceLabel, requestFrame);
         try
         {
             stream.SetFeature(requestFrame);
@@ -349,6 +371,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
         try
         {
             stream.GetFeature(response);
+            _traceLogger?.LogRx(TraceLabel, response);
             return response;
         }
         catch (Exception ex) when (ex is IOException or ObjectDisposedException)
@@ -408,6 +431,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
                 {
                     CloseStreamLocked();
                     notifyState = UpdateConnectedStateLocked(false);
+                    _traceLogger?.LogInfo(TraceLabel, "Device removed; disconnected.");
                 }
             }
             else if (_transport.TryOpenFeatureStream(
@@ -420,6 +444,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
             {
                 _stream = reconnectedStream;
                 notifyState = UpdateConnectedStateLocked(true);
+                _traceLogger?.LogInfo(TraceLabel, $"Device reconnected ({reconnectedStream.DevicePath}).");
             }
         }
         catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
@@ -431,6 +456,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
             // Keep watcher armed so a subsequent device-change event can retry reconnect safely.
             CloseStreamLocked();
             notifyState = UpdateConnectedStateLocked(false);
+            _traceLogger?.LogInfo(TraceLabel, $"HID reconnect failed ({ex.Message}); disconnected.");
         }
         finally
         {
@@ -446,6 +472,7 @@ public sealed class Cloud3WiredDriver : IHeadsetDriver, ISidetoneControl
     private bool? HandleStreamFaultLocked()
     {
         CloseStreamLocked();
+        _traceLogger?.LogInfo(TraceLabel, "HID stream faulted; disconnected.");
         return UpdateConnectedStateLocked(false);
     }
 

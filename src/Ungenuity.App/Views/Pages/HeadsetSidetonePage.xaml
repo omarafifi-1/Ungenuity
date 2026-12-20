@@ -267,8 +267,8 @@
                     </Border>
                 </Grid>
 
-                <Slider Minimum="0"
-                        Maximum="60"
+                <Slider Minimum="{Binding DeviceDiagnostics.MinAutoPowerOffMinutes}"
+                        Maximum="{Binding DeviceDiagnostics.MaxAutoPowerOffMinutes}"
                         SmallChange="5"
                         LargeChange="10"
                         TickFrequency="5"
@@ -280,23 +280,21 @@
                                Foreground="{StaticResource UngenuityTextMutedBrush}"
                                VerticalAlignment="Center"
                                Margin="0,0,12,0" />
-                    <Button Content="Never"
-                            Style="{StaticResource SidetonePresetChipStyle}"
-                            Command="{Binding DeviceDiagnostics.SetAutoPowerOffPresetCommand}"
-                            CommandParameter="0" />
-                    <Button Content="10m"
-                            Style="{StaticResource SidetonePresetChipStyle}"
-                            Command="{Binding DeviceDiagnostics.SetAutoPowerOffPresetCommand}"
-                            CommandParameter="10" />
-                    <Button Content="20m"
-                            Style="{StaticResource SidetonePresetChipStyle}"
-                            Command="{Binding DeviceDiagnostics.SetAutoPowerOffPresetCommand}"
-                            CommandParameter="20" />
-                    <Button Content="30m"
-                            Style="{StaticResource SidetonePresetChipStyle}"
-                            Margin="0"
-                            Command="{Binding DeviceDiagnostics.SetAutoPowerOffPresetCommand}"
-                            CommandParameter="30" />
+                    <ItemsControl ItemsSource="{Binding DeviceDiagnostics.AutoPowerOffPresetOptions}">
+                        <ItemsControl.ItemsPanel>
+                            <ItemsPanelTemplate>
+                                <StackPanel Orientation="Horizontal" />
+                            </ItemsPanelTemplate>
+                        </ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate>
+                                <Button Content="{Binding Label}"
+                                        Style="{StaticResource SidetonePresetChipStyle}"
+                                        Command="{Binding DataContext.DeviceDiagnostics.SetAutoPowerOffPresetCommand, RelativeSource={RelativeSource AncestorType=UserControl}}"
+                                        CommandParameter="{Binding Minutes}" />
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
                 </StackPanel>
             </StackPanel>
         </Border>
