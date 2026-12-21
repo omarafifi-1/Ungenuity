@@ -52,7 +52,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 
 ### Option A — Windows Installer (Recommended)
 
-1. Download and run **`Ungenuity-Setup-v2.2.0-win-x64.exe`** from the [Releases](../../releases) page.
+1. Download and run **`Ungenuity-Setup-v2.2.1-win-x64.exe`** from the [Releases](../../releases) page.
 2. Follow the setup wizard. It installs a single-file `Ungenuity.exe` and can optionally download and configure the companion Windows audio tools automatically:
    - **Equalizer APO** *(Software EQ & Mic DSP)* — Check your headset's **Playback** and **Microphone** devices when its Device Selector opens, then reboot if prompted.
    - **SoundVolumeView** *(Spatial Audio switching)* — Configured automatically.
@@ -61,7 +61,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 
 ### Option B — Portable ZIP
 
-1. Download **`Ungenuity-v2.2.0-win-x64-portable.zip`** from the [Releases](../../releases) page.
+1. Download **`Ungenuity-v2.2.1-win-x64-portable.zip`** from the [Releases](../../releases) page.
 2. Extract to any user-writable folder (e.g., `C:\Tools\Ungenuity\`) and run `Ungenuity.exe`.
 
 <details>
@@ -85,7 +85,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 Because Ungenuity is an unsigned independent open-source release, **Windows Defender SmartScreen** may show an *"Unknown publisher"* prompt. You can verify every download against `SHA256SUMS.txt` on the [Releases](../../releases) page:
 
 ```powershell
-Get-FileHash .\Ungenuity-Setup-v2.2.0-win-x64.exe, .\Ungenuity-v2.2.0-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Ungenuity-Setup-v2.2.1-win-x64.exe, .\Ungenuity-v2.2.1-win-x64-portable.zip -Algorithm SHA256
 ```
 
 ## Troubleshooting
@@ -129,7 +129,7 @@ dotnet run --project src/Ungenuity.App.Avalonia
 ```powershell
 # Runs unit tests, single-file publish, portable ZIP, Inno Setup installer, and SHA256SUMS.txt
 # Requires Inno Setup 6.6+ / 7 (ISCC.exe)
-.\scripts\build-release.ps1 -Version 2.2.0
+.\scripts\build-release.ps1 -Version 2.2.1
 ```
 
 <details>
@@ -164,7 +164,7 @@ Ungenuity does **not** bundle third-party binaries in this repository or its rel
 - **RNNoise VST (`noise-suppression-for-voice`)** — [`GPL-3.0-only`](https://github.com/werman/noise-suppression-for-voice)
 - **NirSoft SoundVolumeView** — Freeware ([nirsoft.net](https://www.nirsoft.net/utils/sound_volume_view.html))
 
-USB HID protocol constants in [docs/PROTOCOL.md](docs/PROTOCOL.md) incorporate community reverse-engineering from [HyperHeadset](https://github.com/LennardKittner/HyperHeadset) (MIT), [HyperXWM](https://github.com/Icosane/HyperXWM) (MIT), [HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT), [cloud3s-web-control](https://github.com/nicolai-b/cloud3s-web-control) (MIT / Public Domain), and [HeadsetControl #486](https://github.com/Sapd/HeadsetControl/issues/486).
+USB HID protocol constants in Ungenuity incorporate community reverse-engineering from [HyperHeadset](https://github.com/LennardKittner/HyperHeadset) (MIT), [HyperXWM](https://github.com/Icosane/HyperXWM) (MIT), [HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT), [cloud3s-web-control](https://github.com/nicolai-b/cloud3s-web-control) (MIT / Public Domain), and [HeadsetControl #486](https://github.com/Sapd/HeadsetControl/issues/486).
 
 ## Disclaimer & License
 
