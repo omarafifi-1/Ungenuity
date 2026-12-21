@@ -9,7 +9,7 @@ public sealed class SpatialAudioService : ISpatialAudioService
     public const string DefaultDeviceId = @"HyperX Cloud III\Device\Headphones\Render";
     public const string ExecutableFileName = "SoundVolumeView.exe";
     public const string DtsHeadphoneXFormat = "DTS Headphone:X";
-    public const string WindowsSonicFormat = "Windows Sonic for Headphones";
+    public const string WindowsSonicFormat = "{b53d940c-b846-4831-9f76-d102b9b725a0}";
 
     private readonly IProcessRunner _processRunner;
     private readonly string? _configuredExecutablePath;

@@ -854,6 +854,39 @@ public sealed class MainViewModelTests
         Assert.Equal(HeadsetAudioTarget.Cloud3Wired, harness.EndpointService.LastAudioTarget);
     }
 
+    [Fact]
+    public async Task SpatialSettingsChanged_WithCloudAlphaWireless_ResolvesPlaybackMmDeviceIdBeforeSwitchingToWindowsSonic()
+    {
+        var wirelessDriver = new FakeWirelessDriver(HeadsetAudioTarget.CloudAlphaWireless)
+        {
+            InitialStateOnConnect = HeadsetConnectionState.Connected,
+        };
+        var discovery = new StubDiscovery(wirelessDriver);
+        using var harness = new TestHarness(
+            wirelessDriver.Capabilities,
+            customDriver: wirelessDriver,
+            driverDiscovery: discovery);
+
+        // Simulate playback endpoint unavailable during initial startup.
+        harness.EndpointService.PlaybackEndpoint = null;
+        await harness.MainViewModel.InitializeAsync();
+        harness.SpatialService.SetModeCalls.Clear();
+
+        // Playback endpoint becomes available before EndpointsChanged finishes.
+        var alphaPlayback = new AudioEndpointInfo(
+            "{0.0.0.00000000}.{7c3b1e90-12ab-45cd-8ef0-998877665544}",
+            "Høyttalere (HyperX Cloud Alpha Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud Alpha Wireless");
+        harness.EndpointService.PlaybackEndpoint = alphaPlayback;
+
+        await harness.MainViewModel.SpatialAudio.SelectModeCommand.ExecuteAsync(SpatialMode.WindowsSonic);
+
+        var call = Assert.Single(harness.SpatialService.SetModeCalls);
+        Assert.Equal(SpatialMode.WindowsSonic, call.Mode);
+        Assert.Equal(alphaPlayback, call.ResolvedPlaybackAtCall);
+    }
+
     private static string? TryReadAllText(string path)
     {
         try
@@ -995,7 +1028,7 @@ public sealed class MainViewModelTests
         public float MicPeakValue { get; set; }
         public Exception? ThrowOnPeakRead { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
-        public AudioEndpointInfo PlaybackEndpoint { get; set; } = new("pb-1", "Headphones (HyperX Cloud III)", true);
+        public AudioEndpointInfo? PlaybackEndpoint { get; set; } = new("pb-1", "Headphones (HyperX Cloud III)", true);
         public AudioEndpointInfo CaptureEndpoint { get; set; } = new("cap-1", "Microphone (HyperX Cloud III)", true);
 
 #pragma warning disable CS0067
@@ -1008,7 +1041,7 @@ public sealed class MainViewModelTests
         public void RaiseEndpointsChanged() => EndpointsChanged?.Invoke(this, EventArgs.Empty);
 
         public Task<IReadOnlyList<AudioEndpointInfo>> GetPlaybackEndpointsAsync(CancellationToken cancellationToken = default) =>
-            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>([PlaybackEndpoint]);
+            Task.FromResult<IReadOnlyList<AudioEndpointInfo>>(PlaybackEndpoint is null ? [] : [PlaybackEndpoint]);
 
         public Task<IReadOnlyList<AudioEndpointInfo>> GetCaptureEndpointsAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<AudioEndpointInfo>>([CaptureEndpoint]);
@@ -1170,6 +1203,7 @@ public sealed class MainViewModelTests
         public SpatialSwitchResult? NextResult { get; set; }
         public HeadsetAudioTarget? LastAudioTarget { get; private set; }
         public AudioEndpointInfo? LastResolvedPlayback { get; private set; }
+        public List<(SpatialMode Mode, AudioEndpointInfo? ResolvedPlaybackAtCall)> SetModeCalls { get; } = [];
 
         public void SetAudioTarget(HeadsetAudioTarget audioTarget) => LastAudioTarget = audioTarget;
 
@@ -1178,8 +1212,11 @@ public sealed class MainViewModelTests
         public Task<SpatialMode> GetActiveModeAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult(SpatialMode.Off);
 
-        public Task<SpatialSwitchResult> SetModeAsync(SpatialMode mode, CancellationToken cancellationToken = default) =>
-            Task.FromResult(NextResult ?? new SpatialSwitchResult(Succeeded: true, RequestedMode: mode, ExitCode: 0));
+        public Task<SpatialSwitchResult> SetModeAsync(SpatialMode mode, CancellationToken cancellationToken = default)
+        {
+            SetModeCalls.Add((mode, LastResolvedPlayback));
+            return Task.FromResult(NextResult ?? new SpatialSwitchResult(Succeeded: true, RequestedMode: mode, ExitCode: 0));
+        }
 
         public Task<IReadOnlyList<SpatialMode>> GetAvailableModesAsync(CancellationToken cancellationToken = default) =>
             Task.FromResult<IReadOnlyList<SpatialMode>>(

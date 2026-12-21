@@ -91,7 +91,7 @@ public sealed class SpatialAudioServiceTests
 
     [Theory]
     [InlineData(SpatialMode.DtsHeadphoneX, "DTS Headphone:X")]
-    [InlineData(SpatialMode.WindowsSonic, "Windows Sonic for Headphones")]
+    [InlineData(SpatialMode.WindowsSonic, "{b53d940c-b846-4831-9f76-d102b9b725a0}")]
     [InlineData(SpatialMode.Off, "")]
     [InlineData(SpatialMode.HeSuVi, "")]
     public async Task SetModeAsync_InvokesSoundVolumeViewWithExactArguments(SpatialMode mode, string expectedFormat)
@@ -133,7 +133,7 @@ public sealed class SpatialAudioServiceTests
 
         Assert.True(result.Succeeded);
         var call = Assert.Single(runner.Calls);
-        Assert.Equal(["/SetSpatial", customDeviceId, "Windows Sonic for Headphones"], call.Arguments);
+        Assert.Equal(["/SetSpatial", customDeviceId, "{b53d940c-b846-4831-9f76-d102b9b725a0}"], call.Arguments);
     }
 
     [Fact]
@@ -241,7 +241,7 @@ public sealed class SpatialAudioServiceTests
         service.SetResolvedPlaybackEndpoint(new AudioEndpointInfo("pb-1", "Speakers (HyperX Cloud III S Wireless)", true));
         await service.SetModeAsync(SpatialMode.WindowsSonic);
         Assert.Equal(
-            ["/SetSpatial", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId, "Windows Sonic for Headphones"],
+            ["/SetSpatial", HeadsetAudioTarget.Cloud3SWireless.SpatialDeviceId, "{b53d940c-b846-4831-9f76-d102b9b725a0}"],
             runner.Calls.Last().Arguments);
 
         // Live Windows MMDevice ID overrides fallback and passes full ID to SoundVolumeView.exe.
@@ -257,6 +257,31 @@ public sealed class SpatialAudioServiceTests
         // Switching target clears stale resolved MMDevice ID.
         service.SetAudioTarget(HeadsetAudioTarget.Cloud3Wired);
         Assert.Equal(HeadsetAudioTarget.Cloud3Wired.SpatialDeviceId, service.DeviceId);
+    }
+
+    [Fact]
+    public async Task SetResolvedPlaybackEndpoint_WithCloudAlphaWirelessMmDeviceId_PassesMmDeviceIdAndWindowsSonicGuid()
+    {
+        string exePath = @"C:\app\Tools\SoundVolumeView.exe";
+        var runner = new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty));
+        var service = new SpatialAudioService(
+            processRunner: runner,
+            configuredExecutablePath: exePath,
+            fileExists: _ => true);
+
+        const string mmDeviceId = "{0.0.0.00000000}.{7c3b1e90-12ab-45cd-8ef0-998877665544}";
+        service.SetAudioTarget(HeadsetAudioTarget.CloudAlphaWireless);
+        service.SetResolvedPlaybackEndpoint(new AudioEndpointInfo(
+            mmDeviceId,
+            "Høyttalere (HyperX Cloud Alpha Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud Alpha Wireless"));
+
+        SpatialSwitchResult result = await service.SetModeAsync(SpatialMode.WindowsSonic);
+
+        Assert.True(result.Succeeded);
+        var call = Assert.Single(runner.Calls);
+        Assert.Equal(["/SetSpatial", mmDeviceId, SpatialAudioService.WindowsSonicFormat], call.Arguments);
     }
 
     private static SpatialAudioService CreateService(HashSet<string> existingFiles, string configuredPath) =>

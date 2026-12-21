@@ -348,9 +348,7 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
 
     private void EnsureMasterConfigIncludesLocked()
     {
-        string existingContent = File.Exists(MasterConfigPath)
-            ? File.ReadAllText(MasterConfigPath)
-            : string.Empty;
+        string existingContent = ReadMasterConfigContent();
 
         string lineEnding = existingContent.Contains("\r\n", StringComparison.Ordinal) || !existingContent.Contains('\n')
             ? "\r\n"
@@ -406,6 +404,27 @@ public sealed class EqualizerApoConfigWriter : IDspConfigWriter
 
         DeleteLegacyIncludeFileSafe(Path.Combine(ConfigDirectory, LegacyPlaybackConfigFileName));
         DeleteLegacyIncludeFileSafe(Path.Combine(ConfigDirectory, LegacyMicConfigFileName));
+    }
+
+    private string ReadMasterConfigContent()
+    {
+        if (!File.Exists(MasterConfigPath))
+        {
+            return string.Empty;
+        }
+
+        try
+        {
+            return File.ReadAllText(MasterConfigPath);
+        }
+        catch (UnauthorizedAccessException ex) when (!ex.Message.Contains(MasterConfigPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new UnauthorizedAccessException($"Failed to read '{MasterConfigPath}': {ex.Message}", ex);
+        }
+        catch (IOException ex) when (!ex.Message.Contains(MasterConfigPath, StringComparison.OrdinalIgnoreCase))
+        {
+            throw new IOException($"Failed to read '{MasterConfigPath}': {ex.Message}", ex);
+        }
     }
 
     private static void DeleteLegacyIncludeFileSafe(string legacyPath)

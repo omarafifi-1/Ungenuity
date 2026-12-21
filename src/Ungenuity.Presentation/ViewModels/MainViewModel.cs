@@ -879,6 +879,17 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         SpatialAudio.SpatialSettingsChanged = async (mode, wavPath) =>
         {
+            bool needsEndpointRefresh;
+            lock (_driverStateGate)
+            {
+                needsEndpointRefresh = string.IsNullOrWhiteSpace(_lastResolvedPlaybackEndpointId);
+            }
+
+            if (needsEndpointRefresh)
+            {
+                await RefreshEndpointsAsync().ConfigureAwait(false);
+            }
+
             SpatialSwitchResult spatialResult = await _profileApplier
                 .ApplySpatialModeAsync(mode)
                 .ConfigureAwait(false);

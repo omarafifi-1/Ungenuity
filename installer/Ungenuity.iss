@@ -90,6 +90,7 @@ Root: HKCU; Subkey: "Software\Microsoft\Windows\CurrentVersion\Run"; ValueType: 
 
 [Run]
 Filename: "{tmp}\EqualizerAPO-x64-1.4.2.exe"; Description: "Run Equalizer APO 1.4.2 installer"; Flags: waituntilterminated skipifsilent; Check: ShouldRunEqualizerApoInstaller
+Filename: "{sys}\icacls.exe"; Parameters: """{code:GetEqualizerApoConfigDir}"" /grant *S-1-5-32-545:(OI)(CI)M /T /C"; Flags: runhidden waituntilterminated skipifsilent; Check: ShouldGrantEqualizerApoConfigPermissionsAfterEqApoInstall
 Filename: "{app}\{#MyAppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(MyAppName, '&', '&&')}}"; Flags: nowait postinstall runasoriginaluser
 
 [UninstallDelete]
@@ -138,6 +139,46 @@ end;
 function ShouldRunEqualizerApoInstaller(): Boolean;
 begin
   Result := EqApoDownloaded and FileExists(ExpandConstant('{tmp}\' + EqApoFileName));
+end;
+
+function GetEqualizerApoConfigDir(Param: String): String;
+begin
+  Result := AddBackslash(GetEqualizerApoRoot()) + 'config';
+end;
+
+function ShouldGrantEqualizerApoConfigPermissionsAfterEqApoInstall(): Boolean;
+begin
+  Result := ShouldRunEqualizerApoInstaller() and DirExists(GetEqualizerApoConfigDir(''));
+end;
+
+procedure GrantEqualizerApoConfigPermissionsPostInstall();
+var
+  ConfigDir: String;
+  Params: String;
+  ResultCode: Integer;
+begin
+  ConfigDir := GetEqualizerApoConfigDir('');
+  if not DirExists(ConfigDir) then
+  begin
+    Log('Equalizer APO config directory not found (' + ConfigDir + '); skipping ACL grant.');
+    Exit;
+  end;
+
+  Params := '"' + ConfigDir + '" /grant *S-1-5-32-545:(OI)(CI)M /T /C';
+  if Exec(
+       ExpandConstant('{sys}\icacls.exe'),
+       Params,
+       '',
+       SW_HIDE,
+       ewWaitUntilTerminated,
+       ResultCode) then
+  begin
+    Log(Format('icacls %s exited with code %d.', [Params, ResultCode]));
+  end
+  else
+  begin
+    Log('Failed to launch icacls.exe for ' + ConfigDir + ' (non-fatal).');
+  end;
 end;
 
 function ShouldSkipDirectory(const DirName: String; const Skip32BitAndVst3: Boolean): Boolean;
@@ -495,5 +536,6 @@ begin
   begin
     ExtractSoundVolumeViewPostInstall();
     InstallRnNoisePostInstall();
+    GrantEqualizerApoConfigPermissionsPostInstall();
   end;
 end;

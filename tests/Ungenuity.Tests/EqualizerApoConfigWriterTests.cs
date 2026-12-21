@@ -458,4 +458,20 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
             null);
         Assert.Equal("Headphones HyperX Cloud III", writer.PlaybackDeviceScope);
     }
+
+    [Fact]
+    public async Task ApplyPlaybackAsync_WhenPlaybackConfigIsReadOnly_ClearsReadOnlyAndSucceeds()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        Directory.CreateDirectory(writer.ConfigDirectory);
+        await File.WriteAllTextAsync(writer.PlaybackConfigPath, "stale");
+        File.SetAttributes(writer.PlaybackConfigPath, File.GetAttributes(writer.PlaybackConfigPath) | FileAttributes.ReadOnly);
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("Flat"), SpatialMode.Off);
+
+        string actual = await File.ReadAllTextAsync(writer.PlaybackConfigPath);
+        Assert.StartsWith("Device: Headphones HyperX Cloud III\r\n", actual, StringComparison.Ordinal);
+        Assert.Equal((FileAttributes)0, File.GetAttributes(writer.PlaybackConfigPath) & FileAttributes.ReadOnly);
+        Assert.Empty(Directory.GetFiles(writer.ConfigDirectory, "*.tmp"));
+    }
 }
