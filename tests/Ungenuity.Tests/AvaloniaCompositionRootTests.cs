@@ -4,6 +4,7 @@ using Ungenuity.App.Avalonia.Services.Fallback;
 using Ungenuity.Audio.Windows.Diagnostics;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Endpoints;
+using Ungenuity.Audio.Windows.Input;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Audio.Windows.Spatial;
 using Ungenuity.Core.Interfaces;
@@ -42,6 +43,8 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
         Assert.IsType<NoOpDspConfigWriter>(provider.GetRequiredService<IDspConfigWriter>());
         Assert.IsType<NoOpSpatialAudioService>(provider.GetRequiredService<ISpatialAudioService>());
         Assert.IsType<NoOpAudioPrerequisitesChecker>(provider.GetRequiredService<IAudioPrerequisitesChecker>());
+        Assert.IsType<NoOpGlobalShortcutService>(provider.GetRequiredService<IGlobalShortcutService>());
+        Assert.Same(NoOpShortcutAudioCueService.Instance, provider.GetRequiredService<IShortcutAudioCueService>());
         Assert.IsType<FallbackJsonProfileStore>(provider.GetRequiredService<IProfileStore>());
 
         var shell = provider.GetRequiredService<IPlatformShellService>();
@@ -79,6 +82,8 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
         Assert.Same(provider.GetRequiredService<IHidTraceLogger>(), wiredDriver.TraceLogger);
         Assert.IsType<EqualizerApoConfigWriter>(provider.GetRequiredService<IDspConfigWriter>());
         Assert.IsType<WindowsAudioEndpointService>(provider.GetRequiredService<IAudioEndpointService>());
+        Assert.IsType<WindowsRawInputShortcutService>(provider.GetRequiredService<IGlobalShortcutService>());
+        Assert.IsType<WindowsShortcutAudioCueService>(provider.GetRequiredService<IShortcutAudioCueService>());
         Assert.IsType<SpatialAudioService>(provider.GetRequiredService<ISpatialAudioService>());
         Assert.IsType<AudioPrerequisitesChecker>(provider.GetRequiredService<IAudioPrerequisitesChecker>());
         Assert.IsType<JsonProfileStore>(provider.GetRequiredService<IProfileStore>());

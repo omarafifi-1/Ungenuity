@@ -134,7 +134,7 @@
                       VerticalAlignment="Center"
                       Content="Open Settings →"
                       Command="{Binding NavigateToTabCommand}"
-                      CommandParameter="5" />
+                      CommandParameter="6" />
             </Grid>
           </Border>
 

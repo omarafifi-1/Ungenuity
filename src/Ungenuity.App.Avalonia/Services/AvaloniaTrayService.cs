@@ -21,6 +21,7 @@ public sealed class AvaloniaTrayService : IDisposable
     private readonly TrayIcon _trayIcon;
     private readonly NativeMenuItem _statusMenuItem;
     private readonly NativeMenu _profilesSubmenu;
+    private readonly NativeMenuItem? _customKeybindsMenuItem;
     private bool _disposed;
 
     public AvaloniaTrayService(
@@ -60,6 +61,16 @@ public sealed class AvaloniaTrayService : IDisposable
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(_statusMenuItem);
         menu.Items.Add(profilesItem);
+        if (_mainViewModel.IsShortcutsSupported)
+        {
+            _customKeybindsMenuItem = new NativeMenuItem("Custom Keybinds")
+            {
+                ToggleType = MenuItemToggleType.CheckBox,
+                IsChecked = _mainViewModel.IsShortcutsEnabled,
+                Command = _mainViewModel.ToggleShortcutsEnabledCommand,
+            };
+            menu.Items.Add(_customKeybindsMenuItem);
+        }
         menu.Items.Add(new NativeMenuItemSeparator());
         menu.Items.Add(exitItem);
 
@@ -119,6 +130,12 @@ public sealed class AvaloniaTrayService : IDisposable
         {
             _trayIcon.ToolTipText = _mainViewModel.TrayToolTip;
             _statusMenuItem.Header = _mainViewModel.TrayToolTip;
+        }
+
+        if (_customKeybindsMenuItem is not null &&
+            e.PropertyName is nameof(MainViewModel.IsShortcutsEnabled) or null)
+        {
+            _customKeybindsMenuItem.IsChecked = _mainViewModel.IsShortcutsEnabled;
         }
     }
 

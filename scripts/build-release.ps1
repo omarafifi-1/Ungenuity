@@ -1,6 +1,6 @@
 [CmdletBinding()]
 param(
-    [string]$Version = "2.2.1",
+    [string]$Version = "2.3.0",
     [switch]$SkipTests,
     [string]$EqApoSha256 = ""
 )

@@ -81,7 +81,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Func<IReadOnlyList<UserProfile>>? defaultProfilesFactory = null,
         IHeadsetDriverDiscovery? driverDiscovery = null,
         IPlatformShellService? platformShell = null,
-        UpdateViewModel? updates = null)
+        UpdateViewModel? updates = null,
+        IAppSettingsStore? appSettingsStore = null,
+        IGlobalShortcutService? globalShortcutService = null,
+        IShortcutAudioCueService? shortcutAudioCueService = null)
     {
         _activeDriver = activeDriver ?? throw new ArgumentNullException(nameof(activeDriver));
         _injectedDriver = _activeDriver;
@@ -96,12 +99,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _defaultProfilesFactory = defaultProfilesFactory ?? UserProfile.CreateDefaultProfiles;
         _driverDiscovery = driverDiscovery;
         _platformShell = platformShell;
+        IAppSettingsStore resolvedSettingsStore = appSettingsStore ?? new JsonAppSettingsStore(
+            Path.Combine(Path.GetTempPath(), $"ungenuity-noop-settings-{Guid.NewGuid():N}.json"));
         Updates = updates ?? new UpdateViewModel(
             new NoOpUpdateService(),
-            new JsonAppSettingsStore(Path.Combine(Path.GetTempPath(), $"ungenuity-noop-settings-{Guid.NewGuid():N}.json")),
+            resolvedSettingsStore,
             platformShell ?? new NoOpPlatformShellService(),
             dispatcher,
             startupCheckDelay: Timeout.InfiniteTimeSpan);
+        Shortcuts = new ShortcutDispatcher(
+            globalShortcutService ?? new NoOpGlobalShortcutService(),
+            _audioEndpointService,
+            resolvedSettingsStore,
+            _dispatcher,
+            AudioEq,
+            SpatialAudio,
+            Microphone,
+            DeviceDiagnostics,
+            shortcutAudioCueService);
+        Shortcuts.SettingsChanged += OnShortcutsSettingsChanged;
+        CustomKeybinds = new CustomKeybindsViewModel(Shortcuts, DeviceDiagnostics, _dispatcher);
         _lastObservedConnectionState = _activeDriver.ConnectionState;
 
         Profiles = [];
@@ -117,6 +134,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public MicrophoneViewModel Microphone { get; }
     public DeviceDiagnosticsViewModel DeviceDiagnostics { get; }
     public UpdateViewModel Updates { get; }
+    public ShortcutDispatcher Shortcuts { get; }
+    public CustomKeybindsViewModel CustomKeybinds { get; }
+
+    public bool IsShortcutsSupported => Shortcuts.IsSupported;
+
+    public bool IsShortcutsEnabled
+    {
+        get => Shortcuts.IsEnabled;
+        set
+        {
+            if (!value)
+            {
+                CustomKeybinds.CancelActiveCapture();
+            }
+
+            if (Shortcuts.IsEnabled != value)
+            {
+                Shortcuts.SetEnabled(value);
+            }
+        }
+    }
 
     public bool ShowSoftwareEqApoNotice =>
         !DeviceDiagnostics.IsEqualizerApoInstalled &&
@@ -302,6 +340,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _initialized = true;
+        Shortcuts.Initialize();
 
         if (initialProfile is not null)
         {
@@ -332,6 +371,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         }
 
         _isWindowVisible = isVisible;
+        if (!isVisible)
+        {
+            CustomKeybinds.CancelActiveCapture();
+        }
+
         UpdateMicMeterActivation();
     }
 
@@ -662,7 +706,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             _ => null,
         };
 
-        if (tabIndex is >= 0 and <= 5)
+        if (tabIndex is >= 0 and <= 6)
         {
             SelectedTabIndex = tabIndex.Value;
         }
@@ -682,6 +726,15 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         _platformShell?.RequestExitApplication();
     }
 
+    [RelayCommand]
+    private void ToggleShortcutsEnabled()
+    {
+        IsShortcutsEnabled = !IsShortcutsEnabled;
+    }
+
+    private void OnShortcutsSettingsChanged(object? sender, EventArgs e) =>
+        _dispatcher.Invoke(() => OnPropertyChanged(nameof(IsShortcutsEnabled)));
+
     public async Task SelectProfileByIdAsync(string profileId)
     {
         UserProfile? match = Profiles.FirstOrDefault(
@@ -694,7 +747,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         await _dispatcher.InvokeAsync(() => SelectedProfile = match).ConfigureAwait(false);
     }
 
-    partial void OnSelectedTabIndexChanged(int value) => UpdateMicMeterActivation();
+    partial void OnSelectedTabIndexChanged(int value)
+    {
+        UpdateMicMeterActivation();
+        CustomKeybinds.CancelActiveCapture();
+    }
 
     partial void OnEditableProfileNameChanged(string value) => UpdateHasUnsavedChanges();
 
@@ -1833,6 +1890,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         Microphone.PropertyChanged -= OnChildSettingPropertyChanged;
         DeviceDiagnostics.PropertyChanged -= OnChildSettingPropertyChanged;
 
+        Shortcuts.SettingsChanged -= OnShortcutsSettingsChanged;
+        CustomKeybinds.Dispose();
+        Shortcuts.Dispose();
         Updates.Dispose();
         AudioEq.Dispose();
         Microphone.Dispose();

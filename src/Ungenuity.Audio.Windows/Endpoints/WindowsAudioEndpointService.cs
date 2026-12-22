@@ -145,6 +145,26 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
             cancellationToken);
     }
 
+    public Task<bool?> GetCaptureMuteAsync(CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return _mtaDispatcher.InvokeAsync(GetCaptureMuteOnMta, cancellationToken);
+    }
+
+    public Task SetCaptureMuteAsync(bool muted, CancellationToken cancellationToken = default)
+    {
+        ObjectDisposedException.ThrowIf(IsDisposed, this);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        return _mtaDispatcher.InvokeAsync(() =>
+        {
+            SetCaptureMuteOnMta(muted);
+            return 0;
+        }, cancellationToken);
+    }
+
     public float GetPeakLevel(string endpointId)
     {
         if (IsDisposed || string.IsNullOrWhiteSpace(endpointId))
@@ -242,6 +262,57 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         }
 
         _mtaDispatcher.DisposeWithCleanup(DisposeComResourcesOnMta);
+    }
+
+    private bool? GetCaptureMuteOnMta()
+    {
+        EnsureInitializedOnMta();
+        if (_trackedCaptureDevice is null)
+        {
+            RefreshTrackedDevicesOnMta();
+        }
+
+        if (_trackedCaptureDevice is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            return _trackedCaptureDevice.AudioEndpointVolume.Mute;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
+        {
+            StopMicCaptureOnMta();
+            DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
+            ScheduleRefreshFromNotification();
+            return null;
+        }
+    }
+
+    private void SetCaptureMuteOnMta(bool muted)
+    {
+        EnsureInitializedOnMta();
+        if (_trackedCaptureDevice is null)
+        {
+            RefreshTrackedDevicesOnMta();
+        }
+
+        if (_trackedCaptureDevice is null)
+        {
+            return;
+        }
+
+        try
+        {
+            _trackedCaptureDevice.AudioEndpointVolume.Mute = muted;
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or InvalidOperationException or ObjectDisposedException)
+        {
+            StopMicCaptureOnMta();
+            DetachTrackedDevice(ref _trackedCaptureDevice, ref _captureVolumeHandler);
+            ScheduleRefreshFromNotification();
+        }
     }
 
     private float ReadHeadsetMicPeakLevelOnMta()

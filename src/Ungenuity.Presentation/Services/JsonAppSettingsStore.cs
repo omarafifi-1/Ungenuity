@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Core.Models;
 
@@ -16,6 +17,7 @@ public sealed class JsonAppSettingsStore : IAppSettingsStore
         WriteIndented = true,
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         PropertyNameCaseInsensitive = true,
+        Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) },
     };
 
     private readonly Lock _ioLock = new();

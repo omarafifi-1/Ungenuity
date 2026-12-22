@@ -52,7 +52,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 
 ### Option A — Windows Installer (Recommended)
 
-1. Download and run **`Ungenuity-Setup-v2.2.1-win-x64.exe`** from the [Releases](../../releases) page.
+1. Download and run **`Ungenuity-Setup-v2.3.0-win-x64.exe`** from the [Releases](../../releases) page.
 2. Follow the setup wizard. It installs a single-file `Ungenuity.exe` and can optionally download and configure the companion Windows audio tools automatically:
    - **Equalizer APO** *(Software EQ & Mic DSP)* — Check your headset's **Playback** and **Microphone** devices when its Device Selector opens, then reboot if prompted.
    - **SoundVolumeView** *(Spatial Audio switching)* — Configured automatically.
@@ -61,7 +61,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 
 ### Option B — Portable ZIP
 
-1. Download **`Ungenuity-v2.2.1-win-x64-portable.zip`** from the [Releases](../../releases) page.
+1. Download **`Ungenuity-v2.3.0-win-x64-portable.zip`** from the [Releases](../../releases) page.
 2. Extract to any user-writable folder (e.g., `C:\Tools\Ungenuity\`) and run `Ungenuity.exe`.
 
 <details>
@@ -85,7 +85,7 @@ All supported headsets include software 10-band EQ, mic DSP, and spatial audio o
 Because Ungenuity is an unsigned independent open-source release, **Windows Defender SmartScreen** may show an *"Unknown publisher"* prompt. You can verify every download against `SHA256SUMS.txt` on the [Releases](../../releases) page:
 
 ```powershell
-Get-FileHash .\Ungenuity-Setup-v2.2.1-win-x64.exe, .\Ungenuity-v2.2.1-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Ungenuity-Setup-v2.3.0-win-x64.exe, .\Ungenuity-v2.3.0-win-x64-portable.zip -Algorithm SHA256
 ```
 
 ## Troubleshooting
@@ -129,7 +129,7 @@ dotnet run --project src/Ungenuity.App.Avalonia
 ```powershell
 # Runs unit tests, single-file publish, portable ZIP, Inno Setup installer, and SHA256SUMS.txt
 # Requires Inno Setup 6.6+ / 7 (ISCC.exe)
-.\scripts\build-release.ps1 -Version 2.2.1
+.\scripts\build-release.ps1 -Version 2.3.0
 ```
 
 <details>

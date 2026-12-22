@@ -2,6 +2,15 @@
 
 All notable changes to **Ungenuity** are documented in this file.
 
+## [2.3.0] - 2026-12-22
+
+### Added
+- **Custom Keybinds / Global Shortcuts (Windows):** Added a dedicated **Custom Keybinds** tab backed by a Win32 Raw Input message-only window (`WindowsRawInputShortcutService` + `RawInputShortcutStateMachine`) with on-demand keyboard and mouse registration for six global actions: Mic Mute (`TOGGLE`), Push-to-Mute Mic (`HOLD`), Sidetone (`TOGGLE`), Playback EQ Bypass (`TOGGLE`), Mic RNNoise (`TOGGLE`), and Spatial Audio (`TOGGLE`).
+- **Master Toggle & System Tray Control:** Added a master **Enable Custom Keybinds** toggle and a synced checkable **Custom Keybinds** system tray menu item so all shortcuts can be paused while typing without clearing saved bindings.
+- **Universal Input Capture & Validation:** Supports live recording of a single key or up to 2 modifiers + 1 key (e.g., `Ctrl + Alt + D`) plus `Middle Click`, `Mouse4`, and `Mouse5`, with duplicate-binding conflict detection, bare typing-key hints, `Esc`/Cancel restoration, automatic capture cancellation on tab switch or hide/minimize, and a non-destructive capability note when the active headset lacks sidetone toggle.
+- **Core Audio Mic Mute & Push-to-Mute:** Added `GetCaptureMuteAsync` / `SetCaptureMuteAsync` mute control with serialized dispatch, key-repeat suppression, and failsafe release on hold end, master disable, binding removal, or shutdown so the mic is restored to its prior state.
+- **Optional Synthesized Audio Cues:** Added `WindowsShortcutAudioCueService` using NAudio to synthesize soft, fade-enveloped in-memory PCM confirmation tones (`Activated` rising pair, `Deactivated` falling pair) with zero external audio files, gated by a persisted **Audio Cues** toggle and isolated from shortcut execution on audio errors.
+
 ## [2.2.0] - 2026-12-21
 
 ### Added

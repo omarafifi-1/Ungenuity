@@ -32,6 +32,7 @@
     <FluentTheme />
     <StyleInclude Source="avares://Ungenuity/Theme/Controls/Typography.axaml" />
     <StyleInclude Source="avares://Ungenuity/Theme/Controls/InputsAndMenus.axaml" />
+    <StyleInclude Source="avares://Ungenuity/Theme/Controls/CustomKeybinds.axaml" />
   </Application.Styles>
 
 </Application>

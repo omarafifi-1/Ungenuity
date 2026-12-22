@@ -9,6 +9,7 @@ using Ungenuity.Presentation.ViewModels;
 using Ungenuity.Audio.Windows.Diagnostics;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Endpoints;
+using Ungenuity.Audio.Windows.Input;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Audio.Windows.Spatial;
 using Ungenuity.Core.Interfaces;
@@ -155,6 +156,11 @@ public partial class App : Application
         services.AddSingleton<IAudioPrerequisitesChecker>(sp => sp.GetRequiredService<AudioPrerequisitesChecker>());
         services.AddSingleton<WindowsAudioEndpointService>();
         services.AddSingleton<IAudioEndpointService>(sp => sp.GetRequiredService<WindowsAudioEndpointService>());
+        services.AddSingleton<WindowsRawInputShortcutService>();
+        services.AddSingleton<IGlobalShortcutService>(sp => sp.GetRequiredService<WindowsRawInputShortcutService>());
+        services.AddSingleton<WindowsShortcutAudioCueService>();
+        services.AddSingleton<IShortcutAudioCueService>(sp => sp.GetRequiredService<WindowsShortcutAudioCueService>());
+        services.AddSingleton<IAppSettingsStore>(_ => new JsonAppSettingsStore());
         services.AddSingleton<JsonProfileStore>();
         services.AddSingleton<IProfileStore>(sp => sp.GetRequiredService<JsonProfileStore>());
 
@@ -175,15 +181,30 @@ public partial class App : Application
         services.AddSingleton<AudioEqViewModel>();
         services.AddSingleton<SpatialAudioViewModel>();
         services.AddSingleton<MicrophoneViewModel>();
-        services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
+        services.AddSingleton<DeviceDiagnosticsViewModel>(sp => new DeviceDiagnosticsViewModel(
             sp.GetRequiredService<IAudioPrerequisitesChecker>(),
             sp.GetRequiredService<IDspConfigWriter>(),
             sp.GetRequiredService<IPlatformShellService>(),
             sp.GetRequiredService<IProfileApplierService>(),
             sp.GetRequiredService<IUiDispatcher>(),
             fileDialogService: sp.GetRequiredService<IFileDialogService>(),
-            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>()));
-        services.AddSingleton<MainViewModel>();
+            hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>(),
+            appSettingsStore: sp.GetRequiredService<IAppSettingsStore>()));
+        services.AddSingleton<MainViewModel>(sp => new MainViewModel(
+            sp.GetRequiredService<IHeadsetDriver>(),
+            sp.GetRequiredService<IProfileStore>(),
+            sp.GetRequiredService<IAudioEndpointService>(),
+            sp.GetRequiredService<IProfileApplierService>(),
+            sp.GetRequiredService<IUiDispatcher>(),
+            sp.GetRequiredService<AudioEqViewModel>(),
+            sp.GetRequiredService<SpatialAudioViewModel>(),
+            sp.GetRequiredService<MicrophoneViewModel>(),
+            sp.GetRequiredService<DeviceDiagnosticsViewModel>(),
+            driverDiscovery: sp.GetRequiredService<IHeadsetDriverDiscovery>(),
+            platformShell: sp.GetRequiredService<IPlatformShellService>(),
+            appSettingsStore: sp.GetRequiredService<IAppSettingsStore>(),
+            globalShortcutService: sp.GetRequiredService<IGlobalShortcutService>(),
+            shortcutAudioCueService: sp.GetRequiredService<IShortcutAudioCueService>()));
         services.AddSingleton<SoundEqPage>();
         services.AddSingleton<MicrophonePage>();
         services.AddSingleton<HeadsetSidetonePage>();

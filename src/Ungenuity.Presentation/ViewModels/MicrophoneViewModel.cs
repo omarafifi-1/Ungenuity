@@ -259,6 +259,24 @@ public sealed partial class MicrophoneViewModel : ObservableObject, IDisposable
         SyncMeterRunningState();
     }
 
+    public void ApplyMicMuteStateSilently(bool muted)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _suppressEndpointWrites = true;
+        try
+        {
+            IsMicMuted = muted;
+        }
+        finally
+        {
+            _suppressEndpointWrites = false;
+        }
+    }
+
     private void SyncMeterRunningState()
     {
         bool shouldRun = !_disposed && _isMeterRequested && HasCaptureEndpoint && !IsEffectivelyMuted;

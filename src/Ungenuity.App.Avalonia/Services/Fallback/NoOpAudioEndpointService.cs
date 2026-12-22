@@ -49,6 +49,12 @@ public sealed class NoOpAudioEndpointService : IAudioEndpointService
     public Task SetMuteAsync(string endpointId, bool muted, CancellationToken cancellationToken = default) =>
         Task.CompletedTask;
 
+    public Task<bool?> GetCaptureMuteAsync(CancellationToken cancellationToken = default) =>
+        Task.FromResult<bool?>(null);
+
+    public Task SetCaptureMuteAsync(bool muted, CancellationToken cancellationToken = default) =>
+        Task.CompletedTask;
+
     public float GetPeakLevel(string endpointId) => 0.0f;
 
     public float GetHeadsetMicPeakLevel() => 0.0f;

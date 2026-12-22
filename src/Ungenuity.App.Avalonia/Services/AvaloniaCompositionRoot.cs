@@ -12,6 +12,7 @@ using Ungenuity.Presentation.ViewModels;
 using Ungenuity.Audio.Windows.Diagnostics;
 using Ungenuity.Audio.Windows.Dsp;
 using Ungenuity.Audio.Windows.Endpoints;
+using Ungenuity.Audio.Windows.Input;
 using Ungenuity.Audio.Windows.Profiles;
 using Ungenuity.Audio.Windows.Spatial;
 #endif
@@ -115,7 +116,10 @@ public static class AvaloniaCompositionRoot
             sp.GetRequiredService<DeviceDiagnosticsViewModel>(),
             driverDiscovery: sp.GetRequiredService<IHeadsetDriverDiscovery>(),
             platformShell: sp.GetRequiredService<IPlatformShellService>(),
-            updates: sp.GetRequiredService<UpdateViewModel>())
+            updates: sp.GetRequiredService<UpdateViewModel>(),
+            appSettingsStore: sp.GetRequiredService<IAppSettingsStore>(),
+            globalShortcutService: sp.GetRequiredService<IGlobalShortcutService>(),
+            shortcutAudioCueService: sp.GetRequiredService<IShortcutAudioCueService>())
         {
             MicrophoneTabIndex = 2,
         });
@@ -157,6 +161,10 @@ public static class AvaloniaCompositionRoot
         services.AddSingleton<IAudioPrerequisitesChecker>(sp => sp.GetRequiredService<AudioPrerequisitesChecker>());
         services.AddSingleton<WindowsAudioEndpointService>();
         services.AddSingleton<IAudioEndpointService>(sp => sp.GetRequiredService<WindowsAudioEndpointService>());
+        services.AddSingleton<WindowsRawInputShortcutService>();
+        services.AddSingleton<IGlobalShortcutService>(sp => sp.GetRequiredService<WindowsRawInputShortcutService>());
+        services.AddSingleton<WindowsShortcutAudioCueService>();
+        services.AddSingleton<IShortcutAudioCueService>(sp => sp.GetRequiredService<WindowsShortcutAudioCueService>());
         services.AddSingleton<JsonProfileStore>();
         services.AddSingleton<IProfileStore>(sp => sp.GetRequiredService<JsonProfileStore>());
     }
@@ -176,6 +184,8 @@ public static class AvaloniaCompositionRoot
         services.AddSingleton<ISpatialAudioService, NoOpSpatialAudioService>();
         services.AddSingleton<IAudioPrerequisitesChecker, NoOpAudioPrerequisitesChecker>();
         services.AddSingleton<IAudioEndpointService, NoOpAudioEndpointService>();
+        services.AddSingleton<IGlobalShortcutService, NoOpGlobalShortcutService>();
+        services.AddSingleton<IShortcutAudioCueService>(NoOpShortcutAudioCueService.Instance);
         services.AddSingleton<IProfileStore>(_ => new FallbackJsonProfileStore(fallbackProfileStorePath));
     }
 }
