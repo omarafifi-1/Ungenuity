@@ -12,6 +12,7 @@ public interface IHeadsetDriver : IAsyncDisposable
     bool IsConnected { get; }
     ushort? VendorId => null;
     ushort? ProductId => null;
+    string? FirmwareVersion => null;
 
     event EventHandler<bool>? ConnectionChanged;
     event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;

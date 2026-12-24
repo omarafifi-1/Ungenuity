@@ -66,6 +66,14 @@ public sealed class HeadsetDriverRegistry : IHeadsetDriverDiscovery
                 CloudAlphaWirelessDriver.SupportedCapabilities,
                 () => new CloudAlphaWirelessDriver(traceLogger),
                 priority: 30);
+
+            Register(
+                Cloud2WirelessKingstonProtocol.VendorId,
+                Cloud2WirelessKingstonProtocol.ProductId,
+                Cloud2WirelessKingstonDriver.DefaultDisplayName,
+                Cloud2WirelessKingstonDriver.SupportedCapabilities,
+                () => new Cloud2WirelessKingstonDriver(traceLogger),
+                priority: 40);
         }
     }
 

@@ -13,4 +13,6 @@ public enum HeadsetCapabilities
     HardwareMicMuteEvents = 1 << 6,
     Experimental = 1 << 7,
     BoomMicDetection = 1 << 8,
+    HardwareSidetoneStatus = 1 << 9,
+    HardwareSurroundStatus = 1 << 10,
 }

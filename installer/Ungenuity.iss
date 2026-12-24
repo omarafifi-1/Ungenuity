@@ -14,7 +14,7 @@
 ;      (or pass -EqApoSha256 <hash> to scripts\build-release.ps1).
 
 #ifndef MyAppVersion
-  #define MyAppVersion "2.3.0"
+  #define MyAppVersion "2.4.0"
 #endif
 
 #ifndef EqApoSha256

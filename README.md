@@ -33,11 +33,13 @@ All supported headsets include software 10-band EQ, mic DSP, spatial audio, and 
 | **HyperX Cloud III Wireless** | `0x03F0:0x05B7`, `0x03F0:0x0C9D` | `v1.1.0` | Live battery %, charging state, Standby/Connected detection, Sidetone toggle & gain (`0–5` steps), Auto Power-Off (`Off / 10 / 20 / 30 min`), hardware mic-mute status |
 | **HyperX Cloud III S Wireless** | `0x03F0:0x06BE`, `0x03F0:0x02CC` | `v1.1.0` | Live battery %, charging state, Standby/Connected detection, Sidetone toggle & gain (`-6` to `+6 dB`), Auto Power-Off (`Off / 10 / 20 / 30 min`), Voice Prompts toggle, hardware mic-mute status, **10-band On-Device Hardware EQ (`±8 dB`)** |
 | **HyperX Cloud Alpha Wireless** | `0x03F0:0x098D` | `v2.2.0` | Live battery % & USB-C charging state, Standby/Connected detection, Sidetone toggle (with wake restore), Auto Power-Off (`10 / 20 / 30 min`), Voice Prompts toggle, hardware mic-mute status, boom-mic attach/detach detection |
+| **HyperX Cloud II Wireless (Kingston)** | `0x0951:0x1718` | `v2.4.0` | Live battery % & charging state, firmware version, Standby/Wake reconnect, interactive Sidetone ON/OFF, Auto Power-Off (`Off / 10 / 20 / 30 min`), live read-only hardware mic-mute & 7.1 Surround status indicators |
 
 **Hardware Notes:**
 - **Cloud III Wired:** The inline mic-mute switch and volume wheel on the 3.5 mm cable are analog and do not emit USB HID events.
 - **Cloud III S Wireless:** Enabling **On-Device Hardware EQ** stores the 10-band curve in headset flash and automatically pauses Equalizer APO's software playback EQ (leaving Spatial Audio / HeSuVi and Mic DSP active) so EQ is never doubled.
 - **Cloud Alpha Wireless:** Hardware sidetone is toggle-only over USB HID (`ON` / `OFF`, no hardware gain slider) and is automatically re-applied after headset power cycles.
+- **Cloud II Wireless (Kingston `0951:1718`):** Covers the **Kingston `0951:1718`** revision (newer HP `03F0` DTS revisions use a different protocol). Hardware sidetone is binary `ON` / `OFF` over USB HID (no hardware gain slider), while 7.1 Surround and hardware mic mute are live read-only status indicators driven by the earcup buttons.
 
 ## Features
 
@@ -53,7 +55,7 @@ All supported headsets include software 10-band EQ, mic DSP, spatial audio, and 
 
 ### Option A — Windows Installer (Recommended)
 
-1. Download and run **`Ungenuity-Setup-v2.3.0-win-x64.exe`** from the [Releases](../../releases) page.
+1. Download and run **`Ungenuity-Setup-v2.4.0-win-x64.exe`** from the [Releases](../../releases) page.
 2. Follow the setup wizard. It installs a single-file `Ungenuity.exe` and can optionally download and configure the companion Windows audio tools automatically:
    - **Equalizer APO** *(Software EQ & Mic DSP)* — Check your headset's **Playback** and **Microphone** devices when its Device Selector opens, then reboot if prompted.
    - **SoundVolumeView** *(Spatial Audio switching)* — Configured automatically.
@@ -62,7 +64,7 @@ All supported headsets include software 10-band EQ, mic DSP, spatial audio, and 
 
 ### Option B — Portable ZIP
 
-1. Download **`Ungenuity-v2.3.0-win-x64-portable.zip`** from the [Releases](../../releases) page.
+1. Download **`Ungenuity-v2.4.0-win-x64-portable.zip`** from the [Releases](../../releases) page.
 2. Extract to any user-writable folder (e.g., `C:\Tools\Ungenuity\`) and run `Ungenuity.exe`.
 
 <details>
@@ -86,7 +88,7 @@ All supported headsets include software 10-band EQ, mic DSP, spatial audio, and 
 Because Ungenuity is an unsigned independent open-source release, **Windows Defender SmartScreen** may show an *"Unknown publisher"* prompt. You can verify every download against `SHA256SUMS.txt` on the [Releases](../../releases) page:
 
 ```powershell
-Get-FileHash .\Ungenuity-Setup-v2.3.0-win-x64.exe, .\Ungenuity-v2.3.0-win-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\Ungenuity-Setup-v2.4.0-win-x64.exe, .\Ungenuity-v2.4.0-win-x64-portable.zip -Algorithm SHA256
 ```
 
 ## Troubleshooting
@@ -110,7 +112,7 @@ Want to report a firmware quirk or help add support for another HyperX USB/wirel
 
 ## Roadmap
 
-- **Additional HyperX USB & Wireless Headsets (Community-Driven):** Adding new models depends on real hardware dumps and testers—priority targets include **Cloud II Wireless** (next up), Cloud Core Wireless, Cloud Flight / Flight S, Cloud Stinger Core / Stinger 2 Wireless, and Cloud II Wired (USB DAC).
+- **Additional HyperX USB & Wireless Headsets (Community-Driven):** Adding new models depends on real hardware dumps and testers—priority targets include **Cloud II Wireless (HP `03F0` DTS revision)**, Cloud Core Wireless, Cloud Flight / Flight S, Cloud Stinger Core / Stinger 2 Wireless, and Cloud II Wired (USB DAC).
 - **Linux Host DSP & Packaging:** PipeWire / EasyEffects integration for host-side EQ and RNNoise mic DSP alongside `.deb` / AppImage releases.
 - **Out of Scope:** Pure 3.5 mm analog headsets without a USB DAC or wireless dongle expose no USB HID interface and cannot be controlled over HID.
 
@@ -133,7 +135,7 @@ Versions are managed centrally in `Directory.Build.props` and picked up by the a
 ```powershell
 # Runs unit tests, single-file publish, portable ZIP, Inno Setup installer, and SHA256SUMS.txt
 # Requires Inno Setup 6.6+ / 7 (ISCC.exe)
-.\scripts\build-release.ps1 -Version 2.3.0
+.\scripts\build-release.ps1 -Version 2.4.0
 ```
 
 <details>
@@ -150,7 +152,7 @@ dotnet publish src/Ungenuity.App.Avalonia/Ungenuity.App.Avalonia.csproj -c Relea
 - `Directory.Build.props` — Single-source-of-truth MSBuild version metadata shared across projects, installer, and release scripts.
 - `src/Ungenuity.Core` — Domain models, `HeadsetCapabilities`, `HeadsetAudioTarget`, keybind contracts, and driver/service interfaces.
 - `src/Ungenuity.Presentation` — Shared cross-platform MVVM ViewModels and presentation services.
-- `src/Ungenuity.Hardware.Hid` — HidSharp Feature & Interrupt transports (`HidInterruptSession`), `FileHidTraceLogger`, `HeadsetDriverRegistry`, and HyperX drivers (`Cloud3Wired`, `Cloud3Wireless`, `Cloud3SWireless`, `CloudAlphaWireless`).
+- `src/Ungenuity.Hardware.Hid` — HidSharp Feature & Interrupt transports (`HidInterruptSession`), Windows overlapped single-handle HID transport (`KingstonHidSession`), `FileHidTraceLogger`, `HeadsetDriverRegistry`, and HyperX drivers (`Cloud3Wired`, `Cloud3Wireless`, `Cloud3SWireless`, `CloudAlphaWireless`, `Cloud2WirelessKingston`).
 - `src/Ungenuity.Audio.Windows` — Atomic Equalizer APO writer (`{ENDPOINT_GUID}` scoping), NAudio MTA COM dispatcher, synthesized PCM confirmation cues, locale-independent endpoint matching, `SpatialAudioService`, and JSON profile storage.
 - `src/Ungenuity.App.Avalonia` — Primary cross-platform Avalonia 12 desktop client (`win-x64` & `linux-x64`), passive Win32 Raw Input (`RIDEV_INPUTSINK`) global keybinds, system tray, and single-instance coordinator.
 - `src/Ungenuity.App` — Legacy WPF Windows client retained as a fallback.

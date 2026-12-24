@@ -152,6 +152,32 @@ public sealed class HeadsetDriverRegistryTests
         Assert.Same(traceLogger, wiredDriver.TraceLogger);
     }
 
+    [Fact]
+    public void CreateDefault_RegistersCloud2WirelessKingstonWithPriorityAndTraceLogger()
+    {
+        var traceLogger = new Ungenuity.Hardware.Hid.Diagnostics.FileHidTraceLogger(
+            Path.Combine(Path.GetTempPath(), $"ungenuity-k2w-trace-{Guid.NewGuid():N}.log"),
+            enabled: false);
+        var registry = HeadsetDriverRegistry.CreateDefault(traceLogger);
+
+        Assert.True(registry.IsSupported(Cloud2WirelessKingstonProtocol.VendorId, Cloud2WirelessKingstonProtocol.ProductId));
+        Assert.True(registry.TryGetDescriptor(0x0951, 0x1718, out var descriptor));
+        Assert.NotNull(descriptor);
+        Assert.Equal(Cloud2WirelessKingstonDriver.DefaultDisplayName, descriptor.ModelName);
+        Assert.Equal(40, descriptor.Priority);
+        Assert.Equal(
+            HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.BatteryStatus |
+            HeadsetCapabilities.AutoPowerOff |
+            HeadsetCapabilities.HardwareMicMuteEvents |
+            HeadsetCapabilities.HardwareSurroundStatus,
+            descriptor.Capabilities);
+
+        var driver = Assert.IsType<Cloud2WirelessKingstonDriver>(registry.CreateDriver(0x0951, 0x1718));
+        Assert.Same(traceLogger, driver.TraceLogger);
+        Assert.Equal(HeadsetAudioTarget.Cloud2WirelessKingston, driver.AudioTarget);
+    }
+
     private sealed class StubDriver : IHeadsetDriver
     {
         public string DisplayName => "HyperX Cloud III Wireless (Mock)";

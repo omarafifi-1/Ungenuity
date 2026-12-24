@@ -2,6 +2,13 @@
 
 All notable changes to **Ungenuity** are documented in this file.
 
+## [2.4.0] - 2026-12-24
+
+### Added
+- **HyperX Cloud II Wireless (Kingston `0x0951:0x1718`) Support:** Added `Cloud2WirelessKingstonDriver` and `Cloud2WirelessKingstonProtocol` supporting live battery percentage and voltage with transient `0%` (`>= 3500 mV`) boot debounce, charging state (`BB 03`), firmware version (`BB 11` via `IHeadsetDriver.FirmwareVersion`), Standby/Pairing/Wake reconnect (`BB 01`: `0x01`/`0x04` connected, `0x02` pairing, `0x03` standby), interactive binary Sidetone ON/OFF (`BB 19`), Auto Power-Off (`BB 1A` GET / `BB 18` SET with `BB 1A` verification), non-mutating DSP status query (`0x0A`), live read-only Hardware Mic Mute (`IHardwareMicMuteMonitor`) and 7.1 Surround (`IHardwareSurroundMonitor`) status indicators, plus full Equalizer APO EQ, RNNoise mic DSP, Spatial Audio, and global keybinds via `HeadsetAudioTarget.Cloud2WirelessKingston`.
+- **Windows Overlapped Single-Handle HID Transport:** Added `Win32OverlappedHidInterop`, `PlatformKingstonHidTransport`, and `KingstonHidSession` using a single overlapped `CreateFileW` handle (`HidD_SetNumInputBuffers(64)`), single-thread serialized I/O loop with mandatory `HidD_GetInputReport(0x06)` pre-reads, ~100 ms write pacing, non-fatal Win32 Error `31` (`ERROR_GEN_FAILURE`) handling, and automatic `HidSharp` fallback on non-Windows platforms.
+- **Hardware 7.1 Surround Read-Only UI Indicators:** Added capability-gated (`HeadsetCapabilities.HardwareSurroundStatus`) live read-only Hardware 7.1 Surround status pills on **Dashboard** and **Spatial Audio**.
+
 ## [2.3.0] - 2026-12-22
 
 ### Added
