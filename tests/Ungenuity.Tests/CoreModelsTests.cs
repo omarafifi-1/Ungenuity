@@ -19,6 +19,8 @@ public sealed class CoreModelsTests
             HeadsetCapabilities.HardwareMicMuteEvents,
             HeadsetCapabilities.Experimental,
             HeadsetCapabilities.BoomMicDetection,
+            HeadsetCapabilities.HardwareSidetoneStatus,
+            HeadsetCapabilities.HardwareSurroundStatus,
         };
 
         Assert.Equal(0, (int)HeadsetCapabilities.None);
@@ -141,6 +143,11 @@ public sealed class CoreModelsTests
         Assert.Equal("Headphones HyperX Cloud Alpha Wireless", HeadsetAudioTarget.CloudAlphaWireless.PlaybackApoDeviceScope);
         Assert.Equal("Microphone HyperX Cloud Alpha Wireless", HeadsetAudioTarget.CloudAlphaWireless.CaptureApoDeviceScope);
         Assert.Equal(@"HyperX Cloud Alpha Wireless\Device\Headphones\Render", HeadsetAudioTarget.CloudAlphaWireless.SpatialDeviceId);
+
+        Assert.Equal("HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessKingston.EndpointNameToken);
+        Assert.Equal("Speakers HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessKingston.PlaybackApoDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessKingston.CaptureApoDeviceScope);
+        Assert.Equal(@"HyperX Cloud II Wireless\Device\Speakers\Render", HeadsetAudioTarget.Cloud2WirelessKingston.SpatialDeviceId);
 
         var mmEndpoint = new AudioEndpointInfo(
             "{0.0.0.00000000}.{2b61f443-350a-4a04-869f-c318b3878296}",

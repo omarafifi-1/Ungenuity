@@ -29,4 +29,10 @@ public sealed record HeadsetAudioTarget(
         PlaybackApoDeviceScope: "Headphones HyperX Cloud Alpha Wireless",
         CaptureApoDeviceScope: "Microphone HyperX Cloud Alpha Wireless",
         SpatialDeviceId: @"HyperX Cloud Alpha Wireless\Device\Headphones\Render");
+
+    public static HeadsetAudioTarget Cloud2WirelessKingston { get; } = new(
+        EndpointNameToken: "HyperX Cloud II Wireless",
+        PlaybackApoDeviceScope: "Speakers HyperX Cloud II Wireless",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud II Wireless",
+        SpatialDeviceId: @"HyperX Cloud II Wireless\Device\Speakers\Render");
 }

@@ -126,6 +126,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public partial string UsbVidPidDisplay { get; set; } = "Not detected";
 
     [ObservableProperty]
+    public partial string? FirmwareVersion { get; set; }
+
+    [ObservableProperty]
     public partial HeadsetCapabilities Capabilities { get; set; }
 
     [ObservableProperty]
@@ -157,6 +160,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     [ObservableProperty]
     public partial bool? IsBoomMicAttached { get; set; }
+
+    [ObservableProperty]
+    public partial bool? IsHardwareSidetoneEnabled { get; set; }
+
+    [ObservableProperty]
+    public partial bool? IsHardwareSurroundEnabled { get; set; }
 
     [ObservableProperty]
     public partial bool LaunchOnWindowsStartup { get; set; }
@@ -200,6 +209,27 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool SupportsVoicePrompts => Capabilities.HasFlag(HeadsetCapabilities.VoicePrompts);
     public bool SupportsHardwareMicMuteEvents => Capabilities.HasFlag(HeadsetCapabilities.HardwareMicMuteEvents);
     public bool SupportsBoomMicDetection => Capabilities.HasFlag(HeadsetCapabilities.BoomMicDetection);
+    public bool SupportsHardwareSidetoneStatus => Capabilities.HasFlag(HeadsetCapabilities.HardwareSidetoneStatus);
+    public bool SupportsHardwareSurroundStatus => Capabilities.HasFlag(HeadsetCapabilities.HardwareSurroundStatus);
+    public bool IsHardwareSurroundOn => IsHardwareSurroundEnabled == true;
+    public string HardwareSurroundStatusLabel => IsHardwareSurroundEnabled switch
+    {
+        true => "On",
+        false => "Off",
+        null => "--",
+    };
+    public string HardwareSurroundPillLabel => IsHardwareSurroundEnabled switch
+    {
+        true => "On (Earcup Button)",
+        false => "Off (Earcup Button)",
+        null => "-- (Earcup Button)",
+    };
+    public string HardwareSurroundSummaryText => IsHardwareSurroundEnabled switch
+    {
+        true => "Hardware 7.1 Surround is ON via the headset's built-in DSP. Press the earcup Power/7.1 button to toggle; disable it when using Windows Spatial Sound or HeSuVi to avoid double virtualization.",
+        false => "Hardware 7.1 Surround is OFF. Press the earcup Power/7.1 button to toggle the dongle's built-in 7.1 virtualization (read-only over USB HID).",
+        null => "Read-only status over USB HID. Press the earcup Power/7.1 button to toggle the dongle's built-in 7.1 Surround.",
+    };
     public bool IsBoomMicDetached => SupportsBoomMicDetection && IsBoomMicAttached == false;
     public string BoomMicStatusLabel => IsBoomMicAttached switch
     {
@@ -282,7 +312,14 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     public string VoicePromptsStatusLabel => VoicePromptsEnabled ? "Enabled" : "Disabled";
 
-    public string SidetoneStatusLabel => SidetoneEnabled ? "Enabled" : "Off";
+    public string SidetoneStatusLabel => !SupportsAnySidetone && SupportsHardwareSidetoneStatus
+        ? IsHardwareSidetoneEnabled switch
+        {
+            true => "Enabled",
+            false => "Off",
+            null => "--",
+        }
+        : SidetoneEnabled ? "Enabled" : "Off";
 
     public string CapabilitiesSummary => string.Join(", ", SupportedCapabilitiesList);
 
@@ -348,6 +385,8 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             if (SupportsHardwareEq) list.Add("On-Device Hardware EQ");
             if (SupportsHardwareMicMuteEvents) list.Add("Hardware Mic Mute");
             if (SupportsBoomMicDetection) list.Add("Boom Mic Detection");
+            if (SupportsHardwareSidetoneStatus) list.Add("Hardware Sidetone Status");
+            if (SupportsHardwareSurroundStatus) list.Add("Hardware 7.1 Surround Status");
             if (list.Count == 0) list.Add("No USB HID Capabilities");
             return list;
         }
@@ -415,7 +454,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         SupportsSidetoneLevel ? "MONITORING GAIN" : "SIDETONE STATE";
 
     public string SidetoneHardwareModeSummary => !SupportsAnySidetone
-        ? "Not Supported"
+        ? SupportsHardwareSidetoneStatus
+            ? "Read-Only (Headset Button)"
+            : "Not Supported"
         : !SupportsSidetoneLevel
             ? "Toggle Only (On / Off)"
             : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
@@ -426,7 +467,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                         $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
                     : "Hardware Perceptual Curve";
 
-    public bool IsSidetoneInteractive => IsConnected && (!SupportsSidetoneToggle || SidetoneEnabled);
+    public bool IsSidetoneInteractive => IsConnected && (SupportsAnySidetone
+        ? (!SupportsSidetoneToggle || SidetoneEnabled)
+        : (SupportsHardwareSidetoneStatus && IsHardwareSidetoneEnabled == true));
 
     public double SidetoneArcValue => !IsSidetoneInteractive
         ? 0.0
@@ -434,16 +477,37 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             ? SidetoneUiPercent
             : 100.0;
 
-    public string SidetoneHeroReadout => (SupportsSidetoneToggle && !SidetoneEnabled)
-        ? "OFF"
-        : !SupportsSidetoneLevel
-            ? "ON"
-            : SidetoneDbDisplay;
+    public string SidetoneHeroReadout => !SupportsAnySidetone
+        ? SupportsHardwareSidetoneStatus
+            ? IsHardwareSidetoneEnabled switch
+            {
+                true => "ON",
+                false => "OFF",
+                null => "--",
+            }
+            : "N/A"
+        : (SupportsSidetoneToggle && !SidetoneEnabled)
+            ? "OFF"
+            : !SupportsSidetoneLevel
+                ? "ON"
+                : SidetoneDbDisplay;
 
     public string SidetoneArcCenterText
     {
         get
         {
+            if (!SupportsAnySidetone)
+            {
+                return SupportsHardwareSidetoneStatus
+                    ? IsHardwareSidetoneEnabled switch
+                    {
+                        true => "ON",
+                        false => "OFF",
+                        null => "--",
+                    }
+                    : "N/A";
+            }
+
             if (SupportsSidetoneToggle && !SidetoneEnabled)
             {
                 return "OFF";
@@ -467,11 +531,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    public string SidetoneArcCaption => (SupportsSidetoneToggle && !SidetoneEnabled) || !SupportsSidetoneLevel
-        ? "SIDETONE"
-        : _sidetoneGainRange.DiscreteStepMax.HasValue
-            ? "LEVEL"
-            : "GAIN";
+    public string SidetoneArcCaption => !SupportsAnySidetone && SupportsHardwareSidetoneStatus
+        ? "READ-ONLY"
+        : (SupportsSidetoneToggle && !SidetoneEnabled) || !SupportsSidetoneLevel
+            ? "SIDETONE"
+            : _sidetoneGainRange.DiscreteStepMax.HasValue
+                ? "LEVEL"
+                : "GAIN";
 
     public string SidetoneToggleStatusLabel => SidetoneEnabled ? "Active" : "Off";
 
@@ -576,17 +642,21 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    public string SidetoneLevelDescription => SupportsSidetoneToggle && !SupportsSidetoneLevel
-        ? "Hardware sidetone on this headset is toggle-only (no hardware gain level control)."
-        : _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
-            ? string.Create(
-                CultureInfo.InvariantCulture,
-                $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
-            : _sidetoneGainRange.UsePerceptualCurve
-                ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
-                : string.Create(
+    public string SidetoneLevelDescription => !SupportsAnySidetone
+        ? SupportsHardwareSidetoneStatus
+            ? "Sidetone status is read-only over USB HID. Hold the earcup Mic button (3 s) to toggle."
+            : "Hardware sidetone is not supported on this headset."
+        : SupportsSidetoneToggle && !SupportsSidetoneLevel
+            ? "Hardware sidetone on this headset is toggle-only (no hardware gain level control)."
+            : _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+                ? string.Create(
                     CultureInfo.InvariantCulture,
-                    $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
+                    $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
+                : _sidetoneGainRange.UsePerceptualCurve
+                    ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
@@ -607,12 +677,15 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             IsConnected = false;
             DeviceDisplayName = "No Headset";
             UsbVidPidDisplay = "Not detected";
+            FirmwareVersion = null;
             Capabilities = HeadsetCapabilities.None;
             HasBatteryReading = false;
             BatteryPercent = 0;
             IsCharging = false;
             IsHardwareMicMuted = false;
             IsBoomMicAttached = null;
+            IsHardwareSidetoneEnabled = null;
+            IsHardwareSurroundEnabled = null;
             if (gainRangeChanged)
             {
                 NotifySidetonePresentation();
@@ -632,6 +705,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                            driver.ConnectionState != HeadsetConnectionState.Disconnected
             ? string.Create(CultureInfo.InvariantCulture, $"{vid:X4}:{pid:X4}")
             : "Not detected";
+        FirmwareVersion = driver.ConnectionState != HeadsetConnectionState.Disconnected
+            ? driver.FirmwareVersion
+            : null;
         Capabilities = driver.Capabilities;
 
         if (gainRangeChanged)
@@ -646,6 +722,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
             IsCharging = false;
             IsHardwareMicMuted = false;
             IsBoomMicAttached = null;
+            IsHardwareSidetoneEnabled = null;
+            IsHardwareSurroundEnabled = null;
+        }
+        else if (driver is IHardwareSurroundMonitor surroundMonitor &&
+                 surroundMonitor.IsHardwareSurroundEnabled.HasValue)
+        {
+            IsHardwareSurroundEnabled = surroundMonitor.IsHardwareSurroundEnabled.Value;
         }
     }
 
@@ -670,6 +753,22 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public void UpdateBoomMicState(bool? attached)
     {
         IsBoomMicAttached = attached;
+    }
+
+    public void UpdateHardwareSidetoneState(bool? enabled)
+    {
+        IsHardwareSidetoneEnabled = enabled;
+        if (!SupportsSidetoneToggle && enabled.HasValue)
+        {
+            ApplySidetoneEnabledSilently(enabled.Value);
+        }
+
+        NotifySidetonePresentation();
+    }
+
+    public void UpdateHardwareSurroundState(bool? enabled)
+    {
+        IsHardwareSurroundEnabled = enabled;
     }
 
     public void ApplySidetoneEnabledSilently(bool enabled)
@@ -819,6 +918,10 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         sb.AppendLine("================================================");
         sb.AppendLine($"Model: {SidebarDeviceDisplayName}");
         sb.AppendLine($"USB VID:PID: {UsbVidPidDisplay}");
+        if (!string.IsNullOrWhiteSpace(FirmwareVersion))
+        {
+            sb.AppendLine($"Firmware: {FirmwareVersion}");
+        }
         sb.AppendLine($"Connection: {ConnectionStatusLabel}");
         sb.AppendLine($"Capabilities: {CapabilitiesSummary}");
         sb.AppendLine($"Equalizer APO: {EqualizerApoStatusLabel} ({EqualizerApoPathDisplay})");
@@ -1076,6 +1179,12 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(SupportsVoicePrompts));
         OnPropertyChanged(nameof(SupportsHardwareMicMuteEvents));
         OnPropertyChanged(nameof(SupportsBoomMicDetection));
+        OnPropertyChanged(nameof(SupportsHardwareSidetoneStatus));
+        OnPropertyChanged(nameof(SupportsHardwareSurroundStatus));
+        OnPropertyChanged(nameof(IsHardwareSurroundOn));
+        OnPropertyChanged(nameof(HardwareSurroundStatusLabel));
+        OnPropertyChanged(nameof(HardwareSurroundPillLabel));
+        OnPropertyChanged(nameof(HardwareSurroundSummaryText));
         OnPropertyChanged(nameof(IsBoomMicDetached));
         OnPropertyChanged(nameof(IsExperimentalDriver));
         OnPropertyChanged(nameof(HasWirelessPowerFeatures));
@@ -1194,6 +1303,17 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     {
         OnPropertyChanged(nameof(IsBoomMicDetached));
         OnPropertyChanged(nameof(BoomMicStatusLabel));
+    }
+
+    partial void OnIsHardwareSidetoneEnabledChanged(bool? value) =>
+        NotifySidetonePresentation();
+
+    partial void OnIsHardwareSurroundEnabledChanged(bool? value)
+    {
+        OnPropertyChanged(nameof(IsHardwareSurroundOn));
+        OnPropertyChanged(nameof(HardwareSurroundStatusLabel));
+        OnPropertyChanged(nameof(HardwareSurroundPillLabel));
+        OnPropertyChanged(nameof(HardwareSurroundSummaryText));
     }
 
     partial void OnHidTraceLoggingEnabledChanged(bool value)

@@ -993,6 +993,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     Microphone.IsHardwareMicMuted = false;
                     Microphone.IsBoomMicAttached = null;
+                    DeviceDiagnostics.UpdateHardwareSidetoneState(null);
+                    DeviceDiagnostics.UpdateHardwareSurroundState(null);
                     UpdateDriverPresentation();
                 }).ConfigureAwait(false);
             }
@@ -1098,6 +1100,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 Microphone.IsHardwareMicMuted = false;
                 Microphone.IsBoomMicAttached = null;
                 DeviceDiagnostics.UpdateBoomMicState(null);
+                DeviceDiagnostics.UpdateHardwareSidetoneState(null);
+                DeviceDiagnostics.UpdateHardwareSurroundState(null);
             }
 
             UpdateDriverPresentation();
@@ -1221,6 +1225,42 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         });
     }
 
+    private void OnDriverHardwareSidetoneChanged(object? sender, bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DeviceDiagnostics.UpdateHardwareSidetoneState(enabled);
+        });
+    }
+
+    private void OnDriverHardwareSurroundChanged(object? sender, bool enabled)
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        _dispatcher.Invoke(() =>
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            DeviceDiagnostics.UpdateHardwareSurroundState(enabled);
+        });
+    }
+
     private void OnEndpointVolumeChanged(object? sender, AudioVolumeChangedEventArgs e)
     {
         if (_disposed)
@@ -1318,6 +1358,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         bool? isCharging = null;
         bool? hardwareMicMuted = null;
         bool? boomMicAttached = null;
+        bool? hardwareSidetoneEnabled = null;
+        bool? hardwareSurroundEnabled = null;
+        bool? sidetoneToggleEnabled = null;
         int? autoPowerOffMinutes = null;
         bool? voicePromptsEnabled = null;
         bool? hardwareEqEnabled = null;
@@ -1353,7 +1396,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             boomMicAttached = boomMicMonitor.IsBoomMicAttached;
         }
 
+        if (caps.HasFlag(HeadsetCapabilities.HardwareSidetoneStatus) && driver is IHardwareSidetoneMonitor sidetoneMonitor)
+        {
+            hardwareSidetoneEnabled = sidetoneMonitor.IsHardwareSidetoneEnabled;
+        }
+
+        if (caps.HasFlag(HeadsetCapabilities.HardwareSurroundStatus) && driver is IHardwareSurroundMonitor surroundMonitor)
+        {
+            hardwareSurroundEnabled = surroundMonitor.IsHardwareSurroundEnabled;
+        }
+
         UserProfile? baseline = SelectedProfile;
+        if (caps.HasFlag(HeadsetCapabilities.SidetoneToggle) &&
+            driver is ISidetoneControl sidetoneControl &&
+            baseline?.SidetoneEnabled is null)
+        {
+            try
+            {
+                sidetoneToggleEnabled = await sidetoneControl.GetSidetoneEnabledAsync(cancellationToken).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or InvalidOperationException)
+            {
+                StartupLogger.LogException("RefreshSidetoneTelemetry", ex);
+            }
+        }
+
         if (caps.HasFlag(HeadsetCapabilities.AutoPowerOff) &&
             driver is IAutoPowerOffControl autoPowerOff &&
             baseline?.AutoPowerOffMinutes is null)
@@ -1429,6 +1496,21 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     Microphone.IsBoomMicAttached = boomMicAttached.Value;
                     DeviceDiagnostics.UpdateBoomMicState(boomMicAttached.Value);
+                }
+
+                if (hardwareSidetoneEnabled.HasValue)
+                {
+                    DeviceDiagnostics.UpdateHardwareSidetoneState(hardwareSidetoneEnabled.Value);
+                }
+
+                if (hardwareSurroundEnabled.HasValue)
+                {
+                    DeviceDiagnostics.UpdateHardwareSurroundState(hardwareSurroundEnabled.Value);
+                }
+
+                if (sidetoneToggleEnabled.HasValue)
+                {
+                    DeviceDiagnostics.ApplySidetoneEnabledSilently(sidetoneToggleEnabled.Value);
                 }
 
                 if (autoPowerOffMinutes.HasValue || voicePromptsEnabled.HasValue || hardwareEqEnabled.HasValue)
@@ -1636,6 +1718,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         {
             sidetoneControl.SidetoneEnabledChanged += OnDriverSidetoneEnabledChanged;
         }
+
+        if (driver is IHardwareSidetoneMonitor hardwareSidetoneMonitor)
+        {
+            hardwareSidetoneMonitor.HardwareSidetoneChanged += OnDriverHardwareSidetoneChanged;
+        }
+
+        if (driver is IHardwareSurroundMonitor hardwareSurroundMonitor)
+        {
+            hardwareSurroundMonitor.HardwareSurroundChanged += OnDriverHardwareSurroundChanged;
+        }
     }
 
     private void DetachDriverEvents(IHeadsetDriver driver)
@@ -1662,6 +1754,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         if (driver is ISidetoneControl sidetoneControl)
         {
             sidetoneControl.SidetoneEnabledChanged -= OnDriverSidetoneEnabledChanged;
+        }
+
+        if (driver is IHardwareSidetoneMonitor hardwareSidetoneMonitor)
+        {
+            hardwareSidetoneMonitor.HardwareSidetoneChanged -= OnDriverHardwareSidetoneChanged;
+        }
+
+        if (driver is IHardwareSurroundMonitor hardwareSurroundMonitor)
+        {
+            hardwareSurroundMonitor.HardwareSurroundChanged -= OnDriverHardwareSurroundChanged;
         }
     }
 

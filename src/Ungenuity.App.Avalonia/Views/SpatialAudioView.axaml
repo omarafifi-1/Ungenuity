@@ -90,6 +90,28 @@
         </StackPanel>
       </controls:CardContainer>
 
+      <!-- Read-Only Hardware 7.1 Surround Indicator (Capability-Gated) -->
+      <controls:CardContainer Header="HARDWARE 7.1 SURROUND (READ-ONLY)"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsVisible="{Binding DeviceDiagnostics.SupportsHardwareSurroundStatus}"
+                              IsActive="{Binding DeviceDiagnostics.IsHardwareSurroundOn}">
+        <controls:CardContainer.HeaderRight>
+          <controls:StatusPill Classes="compact"
+                               Tone="{Binding DeviceDiagnostics.IsHardwareSurroundOn, Converter={StaticResource BoolToActiveToneConverter}}"
+                               Content="{Binding DeviceDiagnostics.HardwareSurroundPillLabel}" />
+        </controls:CardContainer.HeaderRight>
+
+        <Border Background="{DynamicResource BgGraphWell}"
+                BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="1"
+                CornerRadius="{DynamicResource RadiusControl}"
+                Padding="14,12">
+          <TextBlock Classes="secondary-text"
+                     TextWrapping="Wrap"
+                     Text="{Binding DeviceDiagnostics.HardwareSurroundSummaryText}" />
+        </Border>
+      </controls:CardContainer>
+
       <!-- Conditional HeSuVi HRTF Card -->
       <controls:CardContainer Header="HESUVI IMPULSE RESPONSE (HRTF)"
                               Padding="{DynamicResource PageCardPadding}"

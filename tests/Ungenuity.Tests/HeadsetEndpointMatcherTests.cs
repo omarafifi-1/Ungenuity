@@ -185,4 +185,50 @@ public sealed class HeadsetEndpointMatcherTests
         Assert.NotNull(captureMatch);
         Assert.Equal("cap-de", captureMatch.Id);
     }
+
+    [Fact]
+    public void FindBestMatch_MatchesKingstonCloud2Wireless_WithoutCollidingWithCloud3Models()
+    {
+        var playbackEndpoints = new[]
+        {
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa}",
+                "Headphones (HyperX Cloud III Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}",
+                "Speakers (HyperX Cloud II Wireless)",
+                IsDefault: false,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+        };
+
+        var captureEndpoints = new[]
+        {
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{cccccccc-cccc-cccc-cccc-cccccccccccc}",
+                "Microphone (HyperX Cloud III Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{dddddddd-dddd-dddd-dddd-dddddddddddd}",
+                "Microphone (HyperX Cloud II Wireless)",
+                IsDefault: false,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+        };
+
+        AudioEndpointInfo? playback = HeadsetEndpointMatcher.FindBestMatch(
+            playbackEndpoints,
+            HeadsetAudioTarget.Cloud2WirelessKingston.EndpointNameToken,
+            HeadsetEndpointMatcher.PlaybackConnectorToken);
+        Assert.NotNull(playback);
+        Assert.Equal("{bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb}", playback.EndpointGuid);
+
+        AudioEndpointInfo? capture = HeadsetEndpointMatcher.FindBestMatch(
+            captureEndpoints,
+            HeadsetAudioTarget.Cloud2WirelessKingston.EndpointNameToken,
+            HeadsetEndpointMatcher.CaptureConnectorToken);
+        Assert.NotNull(capture);
+        Assert.Equal("{dddddddd-dddd-dddd-dddd-dddddddddddd}", capture.EndpointGuid);
+    }
 }
