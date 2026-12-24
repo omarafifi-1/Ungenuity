@@ -171,6 +171,8 @@ Ungenuity does **not** bundle third-party binaries in this repository or its rel
 
 USB HID protocol constants in Ungenuity incorporate community reverse-engineering from [HyperHeadset](https://github.com/LennardKittner/HyperHeadset) (MIT), [HyperXWM](https://github.com/Icosane/HyperXWM) (MIT), [HaloBattery](https://github.com/HeyOkay/HaloBattery) (MIT), [cloud3s-web-control](https://github.com/nicolai-b/cloud3s-web-control) (MIT / Public Domain), and [HeadsetControl #486](https://github.com/Sapd/HeadsetControl/issues/486).
 
+[![Sponsor](https://img.shields.io/badge/Sponsor-GitHub_Sponsors-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/omarafifi-1)
+
 ## Disclaimer & License
 
 Ungenuity is an independent open-source project and is not affiliated with, endorsed by, or sponsored by HP Inc. or HyperX.
