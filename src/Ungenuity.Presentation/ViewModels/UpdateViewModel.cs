@@ -17,6 +17,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     private readonly IUpdateService _updateService;
     private readonly IAppSettingsStore _appSettingsStore;
     private readonly IPlatformShellService _platformShell;
+    private readonly IPlatformUpdateInstaller _updateInstaller;
     private readonly IUiDispatcher _dispatcher;
     private readonly TimeSpan _startupCheckDelay;
     private readonly CancellationTokenSource _disposeCts = new();
@@ -29,13 +30,15 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         IAppSettingsStore appSettingsStore,
         IPlatformShellService platformShell,
         IUiDispatcher dispatcher,
-        TimeSpan? startupCheckDelay = null)
+        TimeSpan? startupCheckDelay = null,
+        IPlatformUpdateInstaller? updateInstaller = null)
     {
         _updateService = updateService ?? throw new ArgumentNullException(nameof(updateService));
         _appSettingsStore = appSettingsStore ?? throw new ArgumentNullException(nameof(appSettingsStore));
         _platformShell = platformShell ?? throw new ArgumentNullException(nameof(platformShell));
         _dispatcher = dispatcher ?? throw new ArgumentNullException(nameof(dispatcher));
         _startupCheckDelay = startupCheckDelay ?? DefaultStartupCheckDelay;
+        _updateInstaller = updateInstaller ?? new DefaultShellUpdateInstaller(_platformShell, _updateService.InstallKind);
 
         AppSettings settings = _appSettingsStore.Load();
         _suppressSettingPersistence = true;
@@ -135,6 +138,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         {
             UpdateDownloadPhase.VerifyingChecksum => "Verifying SHA-256 checksum...",
             UpdateDownloadPhase.LaunchingInstaller => "Verified. Launching installer...",
+            UpdateDownloadPhase.InstallingUpdate => "Verified. Installing update...",
             _ when progress.TotalBytes is > 0 => string.Create(
                 CultureInfo.InvariantCulture,
                 $"Downloading {normalizedTag}... {(int)Math.Round(Math.Clamp(progress.Percent ?? 0.0, 0.0, 100.0), MidpointRounding.AwayFromZero)}% ({progress.BytesReceived / BytesPerMegabyte:0.0} / {progress.TotalBytes.Value / BytesPerMegabyte:0.0} MB)"),
@@ -160,6 +164,7 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
         {
             UpdateDownloadPhase.VerifyingChecksum => "Verifying...",
             UpdateDownloadPhase.LaunchingInstaller => "Launching...",
+            UpdateDownloadPhase.InstallingUpdate => "Installing...",
             _ when hasKnownTotalBytes => string.Create(
                 CultureInfo.InvariantCulture,
                 $"Downloading... {(int)Math.Round(Math.Clamp(progressPercent, 0.0, 100.0), MidpointRounding.AwayFromZero)}%"),
@@ -406,33 +411,64 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
 
         await _dispatcher.InvokeAsync(() =>
         {
-            ActiveDownloadPhase = UpdateDownloadPhase.LaunchingInstaller;
+            ActiveDownloadPhase = _updateInstaller.InstallPhase;
             IsDownloadIndeterminate = true;
             StatusText = UpdateBannerSummary;
         }).ConfigureAwait(false);
 
-        bool launched = _platformShell.TryLaunchProcess(
-            downloadResult.InstallerPath,
-            GitHubUpdateService.InstallerSilentArguments);
+        UpdateInstallResult installResult;
+        try
+        {
+            installResult = await _updateInstaller
+                .InstallVerifiedPackageAsync(downloadResult.InstallerPath, _disposeCts.Token)
+                .ConfigureAwait(false);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            installResult = new UpdateInstallResult(Succeeded: false, ErrorMessage: ex.Message);
+        }
 
-        if (launched)
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (installResult.Succeeded)
         {
             await _dispatcher.InvokeAsync(() =>
             {
                 StatusText = UpdateBannerSummary;
-                _platformShell.RequestExitApplication();
             }).ConfigureAwait(false);
+            return;
         }
-        else
+
+        if (installResult.WasCanceled)
         {
-            const string launchError = "Installer launch was canceled or blocked. You can retry or download from GitHub.";
+            string cancelError = string.IsNullOrWhiteSpace(installResult.ErrorMessage)
+                ? "Update installation was canceled. You can retry or download from GitHub."
+                : installResult.ErrorMessage;
             await _dispatcher.InvokeAsync(() =>
             {
                 ResetDownloadStateOnUi();
-                StatusText = launchError;
-                StatusReporter?.Invoke("Update Launch Canceled", launchError, true);
+                StatusText = cancelError;
+                StatusReporter?.Invoke("Update Canceled", cancelError, true);
             }).ConfigureAwait(false);
+            return;
         }
+
+        string failureMessage = string.IsNullOrWhiteSpace(installResult.ErrorMessage)
+            ? "Update installation failed. You can retry or download from GitHub."
+            : installResult.ErrorMessage;
+        await _dispatcher.InvokeAsync(() =>
+        {
+            ResetDownloadStateOnUi();
+            StatusText = failureMessage;
+            StatusReporter?.Invoke("Update Failed", failureMessage, true);
+        }).ConfigureAwait(false);
     }
 
     private void ApplyDownloadProgressOnUi(UpdateDownloadProgress update)
@@ -551,5 +587,36 @@ public sealed partial class UpdateViewModel : ObservableObject, IDisposable
     private sealed class InlineProgress<T>(Action<T> handler) : IProgress<T>
     {
         public void Report(T value) => handler(value);
+    }
+
+    private sealed class DefaultShellUpdateInstaller(
+        IPlatformShellService platformShell,
+        AppInstallKind installKind) : IPlatformUpdateInstaller
+    {
+        public AppInstallKind InstallKind => installKind;
+
+        public PlatformUpdatePackageSpec? PackageSpec => null;
+
+        public UpdateDownloadPhase InstallPhase => UpdateDownloadPhase.LaunchingInstaller;
+
+        public Task<UpdateInstallResult> InstallVerifiedPackageAsync(
+            string packagePath,
+            CancellationToken cancellationToken = default)
+        {
+            bool launched = platformShell.TryLaunchProcess(
+                packagePath,
+                GitHubUpdateService.InstallerSilentArguments);
+
+            if (launched)
+            {
+                platformShell.RequestExitApplication();
+                return Task.FromResult(new UpdateInstallResult(Succeeded: true));
+            }
+
+            return Task.FromResult(new UpdateInstallResult(
+                Succeeded: false,
+                WasCanceled: true,
+                ErrorMessage: "Installer launch was canceled or blocked. You can retry or download from GitHub."));
+        }
     }
 }

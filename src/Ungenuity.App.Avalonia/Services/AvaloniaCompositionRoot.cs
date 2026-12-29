@@ -32,7 +32,8 @@ public static class AvaloniaCompositionRoot
         Action? requestShowWindow = null,
         Action? requestExitApplication = null,
         bool forceFallbackPlatform = false,
-        string? fallbackProfileStorePath = null) =>
+        string? fallbackProfileStorePath = null,
+        Action? requestRelaunchApplication = null) =>
         BuildServiceProviderCore(
             hidTraceEnabled,
             topLevelProvider,
@@ -40,7 +41,8 @@ public static class AvaloniaCompositionRoot
             requestExitApplication,
             forceFallbackPlatform,
             fallbackProfileStorePath,
-            isLinuxOverride: null);
+            isLinuxOverride: null,
+            requestRelaunchApplication: requestRelaunchApplication);
 
     internal static ServiceProvider BuildServiceProviderCore(
         bool hidTraceEnabled = false,
@@ -49,7 +51,8 @@ public static class AvaloniaCompositionRoot
         Action? requestExitApplication = null,
         bool forceFallbackPlatform = false,
         string? fallbackProfileStorePath = null,
-        bool? isLinuxOverride = null)
+        bool? isLinuxOverride = null,
+        Action? requestRelaunchApplication = null)
     {
         var services = new ServiceCollection();
         Func<TopLevel?> resolvedTopLevelProvider = topLevelProvider ?? (static () => null);
@@ -99,9 +102,30 @@ public static class AvaloniaCompositionRoot
 
             return new JsonAppSettingsStore(settingsPath);
         });
-        services.AddSingleton<IUpdateService>(_ => forceFallbackPlatform
+        services.AddSingleton<IPlatformUpdateInstaller>(sp =>
+        {
+            if (forceFallbackPlatform)
+            {
+                return NoOpUpdateInstaller.Instance;
+            }
+
+            IPlatformShellService shell = sp.GetRequiredService<IPlatformShellService>();
+            if (OperatingSystem.IsWindows())
+            {
+                return new WindowsUpdateInstaller(shell);
+            }
+
+            if (effectiveIsLinux)
+            {
+                return new LinuxPackageUpdateInstaller(shell);
+            }
+
+            return NoOpUpdateInstaller.Instance;
+        });
+        services.AddSingleton<IUpdateService>(sp => forceFallbackPlatform
             ? new NoOpUpdateService(GitHubUpdateService.ResolveCurrentVersion())
-            : new GitHubUpdateService());
+            : new GitHubUpdateService(
+                managedPackageSpec: sp.GetRequiredService<IPlatformUpdateInstaller>().PackageSpec));
 
         // Platform-agnostic Avalonia UI adapters & shared Presentation services/ViewModels
         services.AddSingleton<IUiDispatcher, AvaloniaUiDispatcher>();
@@ -112,7 +136,8 @@ public static class AvaloniaCompositionRoot
             requestShowWindow,
             requestExitApplication,
             enableStartupIntegration: enableStartupIntegration,
-            isLinuxOverride: isLinuxOverride));
+            isLinuxOverride: isLinuxOverride,
+            onRelaunchApplication: requestRelaunchApplication));
         services.AddSingleton<IProfileApplierService>(sp => new ProfileApplierService(
             sp.GetRequiredService<IDspConfigWriter>(),
             sp.GetRequiredService<ISpatialAudioService>(),
@@ -126,7 +151,8 @@ public static class AvaloniaCompositionRoot
             sp.GetRequiredService<IAppSettingsStore>(),
             sp.GetRequiredService<IPlatformShellService>(),
             sp.GetRequiredService<IUiDispatcher>(),
-            startupCheckDelay: forceFallbackPlatform ? Timeout.InfiniteTimeSpan : null));
+            startupCheckDelay: forceFallbackPlatform ? Timeout.InfiniteTimeSpan : null,
+            updateInstaller: sp.GetRequiredService<IPlatformUpdateInstaller>()));
         services.AddSingleton(sp => new DeviceDiagnosticsViewModel(
             sp.GetRequiredService<IAudioPrerequisitesChecker>(),
             sp.GetRequiredService<IDspConfigWriter>(),

@@ -22,6 +22,7 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
     private readonly Func<TopLevel?> _topLevelProvider;
     private readonly Action? _onShowMainWindow;
     private readonly Action? _onExitApplication;
+    private readonly Action? _onRelaunchApplication;
     private readonly bool _enableStartupIntegration;
     private readonly string _executablePath;
     private readonly bool _useLinuxAutostart;
@@ -42,11 +43,13 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
         string? executablePathOverride = null,
         string? runRegistrySubKeyOverride = null,
         string? linuxAutostartDirectoryOverride = null,
-        bool? isLinuxOverride = null)
+        bool? isLinuxOverride = null,
+        Action? onRelaunchApplication = null)
     {
         _topLevelProvider = topLevelProvider ?? throw new ArgumentNullException(nameof(topLevelProvider));
         _onShowMainWindow = onShowMainWindow;
         _onExitApplication = onExitApplication;
+        _onRelaunchApplication = onRelaunchApplication;
         _enableStartupIntegration = enableStartupIntegration;
         _executablePath = ResolveExecutablePath(executablePathOverride);
         _useLinuxAutostart = isLinuxOverride ?? (!string.IsNullOrWhiteSpace(linuxAutostartDirectoryOverride) || OperatingSystem.IsLinux());
@@ -213,6 +216,18 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
     public void RequestShowMainWindow() => _onShowMainWindow?.Invoke();
 
     public void RequestExitApplication() => _onExitApplication?.Invoke();
+
+    public void RequestRelaunchApplication()
+    {
+        if (_onRelaunchApplication is not null)
+        {
+            _onRelaunchApplication();
+        }
+        else
+        {
+            _onExitApplication?.Invoke();
+        }
+    }
 
     public bool TryLaunchExternalFile(string filePath)
     {

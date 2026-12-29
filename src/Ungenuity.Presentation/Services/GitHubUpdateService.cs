@@ -10,7 +10,8 @@ using Ungenuity.Core.Models;
 namespace Ungenuity.Presentation.Services;
 
 /// <summary>
-/// Queries GitHub Releases for newer Ungenuity versions and downloads/verifies Windows installers via SHA-256.
+/// Queries GitHub Releases for newer Ungenuity versions and downloads/verifies platform
+/// installers or packages via SHA-256.
 /// </summary>
 public sealed class GitHubUpdateService : IUpdateService, IDisposable
 {
@@ -28,17 +29,20 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
     private readonly string _latestReleaseUrl;
     private readonly string _tempDownloadDirectory;
     private readonly TimeSpan _checkTimeout;
+    private readonly PlatformUpdatePackageSpec? _managedPackageSpec;
     private bool _disposed;
 
     public GitHubUpdateService(
         SemVerVersion? currentVersionOverride = null,
-        string? appDirectoryOverride = null)
+        string? appDirectoryOverride = null,
+        PlatformUpdatePackageSpec? managedPackageSpec = null)
         : this(
             httpClient: new HttpClient { Timeout = Timeout.InfiniteTimeSpan },
             ownsHttpClient: true,
             currentVersion: currentVersionOverride ?? ResolveCurrentVersion(),
             appDirectory: appDirectoryOverride ?? AppContext.BaseDirectory,
             isWindows: OperatingSystem.IsWindows(),
+            managedPackageSpec: managedPackageSpec,
             tempDownloadDirectory: null,
             latestReleaseUrl: null,
             checkTimeout: null)
@@ -52,13 +56,15 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         bool isWindows,
         string? tempDownloadDirectory = null,
         string? latestReleaseUrl = null,
-        TimeSpan? checkTimeout = null)
+        TimeSpan? checkTimeout = null,
+        PlatformUpdatePackageSpec? managedPackageSpec = null)
         : this(
             httpClient: new HttpClient(httpHandler, disposeHandler: false) { Timeout = Timeout.InfiniteTimeSpan },
             ownsHttpClient: true,
             currentVersion: currentVersion,
             appDirectory: appDirectory,
             isWindows: isWindows,
+            managedPackageSpec: managedPackageSpec,
             tempDownloadDirectory: tempDownloadDirectory,
             latestReleaseUrl: latestReleaseUrl,
             checkTimeout: checkTimeout)
@@ -71,14 +77,18 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         SemVerVersion currentVersion,
         string appDirectory,
         bool isWindows,
+        PlatformUpdatePackageSpec? managedPackageSpec,
         string? tempDownloadDirectory,
         string? latestReleaseUrl,
         TimeSpan? checkTimeout)
     {
         _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
         _ownsHttpClient = ownsHttpClient;
+        _managedPackageSpec = managedPackageSpec;
         CurrentVersion = currentVersion ?? throw new ArgumentNullException(nameof(currentVersion));
-        InstallKind = DetectInstallKind(appDirectory, isWindows);
+        InstallKind = managedPackageSpec is not null
+            ? AppInstallKind.Installed
+            : DetectInstallKind(appDirectory, isWindows);
         _latestReleaseUrl = string.IsNullOrWhiteSpace(latestReleaseUrl)
             ? DefaultLatestReleaseUrl
             : latestReleaseUrl.Trim();
@@ -282,7 +292,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         {
             return new UpdateDownloadResult(
                 Succeeded: false,
-                ErrorMessage: "Release does not include a valid HTTPS Windows installer asset.");
+                ErrorMessage: "Release does not include a valid HTTPS installer or package asset.");
         }
 
         if (!IsHttpsUrl(release.ChecksumsDownloadUrl))
@@ -301,6 +311,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
 
         Directory.CreateDirectory(_tempDownloadDirectory);
+        TryEnsureWorldReadableDirectoryOnUnix(_tempDownloadDirectory);
         string checksumsPath = Path.Combine(_tempDownloadDirectory, ChecksumsFileName);
         string installerPath = Path.Combine(_tempDownloadDirectory, safeFileName);
 
@@ -395,6 +406,7 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                     ErrorMessage: "SHA-256 checksum verification failed. The downloaded installer was removed for safety.");
             }
 
+            TryEnsureWorldReadableFileOnUnix(installerPath);
             return new UpdateDownloadResult(Succeeded: true, InstallerPath: installerPath);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -437,10 +449,10 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
             ? urlProp.GetString() ?? "https://github.com/omarafifi-1/Ungenuity/releases/latest"
             : "https://github.com/omarafifi-1/Ungenuity/releases/latest";
 
-        string exactInstallerName = $"Ungenuity-Setup-v{releaseVersion.ToNormalizedString()}-win-x64.exe";
         string? installerUrl = null;
         string? installerFileName = null;
         string? checksumsUrl = null;
+        bool matchedExactAsset = false;
 
         if (root.TryGetProperty("assets", out JsonElement assetsProp) && assetsProp.ValueKind == JsonValueKind.Array)
         {
@@ -456,15 +468,18 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
                 if (string.Equals(name, ChecksumsFileName, StringComparison.OrdinalIgnoreCase))
                 {
                     checksumsUrl = downloadUrl;
+                    continue;
                 }
-                else if (string.Equals(name, exactInstallerName, StringComparison.OrdinalIgnoreCase))
+
+                if (IsExactPlatformAsset(name, releaseVersion, _managedPackageSpec))
                 {
                     installerUrl = downloadUrl;
                     installerFileName = name;
+                    matchedExactAsset = true;
                 }
-                else if (installerUrl is null &&
-                         name.StartsWith("Ungenuity-Setup-", StringComparison.OrdinalIgnoreCase) &&
-                         name.EndsWith("-win-x64.exe", StringComparison.OrdinalIgnoreCase))
+                else if (!matchedExactAsset &&
+                         installerUrl is null &&
+                         IsFallbackPlatformAsset(name, _managedPackageSpec))
                 {
                     installerUrl = downloadUrl;
                     installerFileName = name;
@@ -512,6 +527,72 @@ public sealed class GitHubUpdateService : IUpdateService, IDisposable
         }
 
         return true;
+    }
+
+    private static bool IsExactPlatformAsset(
+        string assetName,
+        SemVerVersion releaseVersion,
+        PlatformUpdatePackageSpec? managedPackageSpec)
+    {
+        string ver = releaseVersion.ToNormalizedString();
+        string expectedName = managedPackageSpec is not null
+            ? managedPackageSpec.ExactFileNameTemplate.Replace("{version}", ver, StringComparison.Ordinal)
+            : $"Ungenuity-Setup-v{ver}-win-x64.exe";
+
+        return string.Equals(assetName, expectedName, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static bool IsFallbackPlatformAsset(
+        string assetName,
+        PlatformUpdatePackageSpec? managedPackageSpec)
+    {
+        string prefix = managedPackageSpec?.FallbackPrefix ?? "Ungenuity-Setup-";
+        string suffix = managedPackageSpec?.FallbackSuffix ?? "-win-x64.exe";
+
+        return assetName.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) &&
+               assetName.EndsWith(suffix, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static void TryEnsureWorldReadableDirectoryOnUnix(string directoryPath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            File.SetUnixFileMode(
+                directoryPath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute |
+                UnixFileMode.GroupRead | UnixFileMode.GroupExecute |
+                UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+        }
+        catch
+        {
+            // Best-effort permissions adjustment so package managers like _apt can read local packages.
+        }
+    }
+
+    private static void TryEnsureWorldReadableFileOnUnix(string filePath)
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            return;
+        }
+
+        try
+        {
+            File.SetUnixFileMode(
+                filePath,
+                UnixFileMode.UserRead | UnixFileMode.UserWrite |
+                UnixFileMode.GroupRead |
+                UnixFileMode.OtherRead);
+        }
+        catch
+        {
+            // Best-effort permissions adjustment so package managers like _apt can read local packages.
+        }
     }
 
     private static void TryDeleteFile(string path)

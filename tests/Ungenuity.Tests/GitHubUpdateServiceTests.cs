@@ -298,12 +298,17 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             "Verified. Launching installer...",
             UpdateViewModel.FormatProgressSubtitle("v2.2.0", new UpdateDownloadProgress(fortyMb, fortyMb, UpdateDownloadPhase.LaunchingInstaller)));
 
+        Assert.Equal(
+            "Verified. Installing update...",
+            UpdateViewModel.FormatProgressSubtitle("v2.2.0", new UpdateDownloadProgress(fortyMb, fortyMb, UpdateDownloadPhase.InstallingUpdate)));
+
         Assert.Equal("Download & Install", UpdateViewModel.FormatPrimaryButtonLabel(true, false, null, 0, false));
         Assert.Equal("Download", UpdateViewModel.FormatPrimaryButtonLabel(false, false, null, 0, false));
         Assert.Equal("Downloading... 42%", UpdateViewModel.FormatPrimaryButtonLabel(true, true, UpdateDownloadPhase.Downloading, 41.7, true));
         Assert.Equal("Downloading...", UpdateViewModel.FormatPrimaryButtonLabel(true, true, UpdateDownloadPhase.Downloading, 0, false));
         Assert.Equal("Verifying...", UpdateViewModel.FormatPrimaryButtonLabel(true, true, UpdateDownloadPhase.VerifyingChecksum, 100, true));
         Assert.Equal("Launching...", UpdateViewModel.FormatPrimaryButtonLabel(true, true, UpdateDownloadPhase.LaunchingInstaller, 100, true));
+        Assert.Equal("Installing...", UpdateViewModel.FormatPrimaryButtonLabel(true, true, UpdateDownloadPhase.InstallingUpdate, 100, true));
     }
 
     [Fact]
@@ -391,6 +396,141 @@ public sealed class GitHubUpdateServiceTests : IDisposable
         Assert.Equal("SHA-256 checksum verification failed.", failVm.StatusText);
     }
 
+    [Theory]
+    [InlineData("ungenuity_{version}_amd64.deb", "ungenuity", "_amd64.deb", "ungenuity_3.1.0_amd64.deb")]
+    [InlineData("ungenuity-{version}-1.x86_64.rpm", "ungenuity", ".x86_64.rpm", "ungenuity-3.1.0-1.x86_64.rpm")]
+    [InlineData("ungenuity-{version}-1-x86_64.pkg.tar.zst", "ungenuity", "-x86_64.pkg.tar.zst", "ungenuity-3.1.0-1-x86_64.pkg.tar.zst")]
+    public async Task CheckForUpdatesAsync_ManagedPackageSpec_SelectsMatchingAsset(
+        string exactTemplate,
+        string fallbackPrefix,
+        string fallbackSuffix,
+        string expectedAssetName)
+    {
+        string releaseJson = """
+        {
+          "tag_name": "v3.1.0",
+          "name": "Ungenuity v3.1.0",
+          "body": "Cross-platform release",
+          "html_url": "https://github.com/omarafifi-1/Ungenuity/releases/tag/v3.1.0",
+          "draft": false,
+          "assets": [
+            {
+              "name": "Ungenuity-Setup-v3.1.0-win-x64.exe",
+              "browser_download_url": "https://github.com/omarafifi-1/Ungenuity/releases/download/v3.1.0/Ungenuity-Setup-v3.1.0-win-x64.exe"
+            },
+            {
+              "name": "ungenuity_3.1.0_amd64.deb",
+              "browser_download_url": "https://github.com/omarafifi-1/Ungenuity/releases/download/v3.1.0/ungenuity_3.1.0_amd64.deb"
+            },
+            {
+              "name": "ungenuity-3.1.0-1.x86_64.rpm",
+              "browser_download_url": "https://github.com/omarafifi-1/Ungenuity/releases/download/v3.1.0/ungenuity-3.1.0-1.x86_64.rpm"
+            },
+            {
+              "name": "ungenuity-3.1.0-1-x86_64.pkg.tar.zst",
+              "browser_download_url": "https://github.com/omarafifi-1/Ungenuity/releases/download/v3.1.0/ungenuity-3.1.0-1-x86_64.pkg.tar.zst"
+            },
+            {
+              "name": "SHA256SUMS.txt",
+              "browser_download_url": "https://github.com/omarafifi-1/Ungenuity/releases/download/v3.1.0/SHA256SUMS.txt"
+            }
+          ]
+        }
+        """;
+
+        var handler = new FakeHttpHandler(_ => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(releaseJson, Encoding.UTF8, "application/json"),
+        });
+
+        var spec = new PlatformUpdatePackageSpec(exactTemplate, fallbackPrefix, fallbackSuffix);
+        using var service = new GitHubUpdateService(
+            handler,
+            new SemVerVersion(3, 0, 0),
+            _tempDir,
+            isWindows: false,
+            managedPackageSpec: spec);
+
+        Assert.Equal(AppInstallKind.Installed, service.InstallKind);
+
+        UpdateCheckResult result = await service.CheckForUpdatesAsync();
+        Assert.Equal(UpdateCheckStatus.UpdateAvailable, result.Status);
+        Assert.NotNull(result.Release);
+        Assert.Equal(expectedAssetName, result.Release.InstallerFileName);
+        Assert.EndsWith(expectedAssetName, result.Release.InstallerDownloadUrl, StringComparison.Ordinal);
+        Assert.NotNull(result.Release.ChecksumsDownloadUrl);
+    }
+
+    [Fact]
+    public async Task UpdateViewModel_PlatformUpdateInstaller_InstallsAndHandlesCancelOrError()
+    {
+        string pkgPath = Path.Combine(_tempDir, "ungenuity_3.1.0_amd64.deb");
+        Directory.CreateDirectory(_tempDir);
+        File.WriteAllText(pkgPath, "fake-package");
+
+        var release = new UpdateReleaseInfo(
+            TagName: "v3.1.0",
+            Version: new SemVerVersion(3, 1, 0),
+            ReleaseName: "v3.1.0",
+            ReleaseNotes: "Notes",
+            HtmlUrl: "https://github.com/omarafifi-1/Ungenuity/releases/tag/v3.1.0",
+            InstallerDownloadUrl: "https://example.test/ungenuity_3.1.0_amd64.deb",
+            InstallerFileName: "ungenuity_3.1.0_amd64.deb",
+            ChecksumsDownloadUrl: "https://example.test/SHA256SUMS.txt");
+
+        var settingsStore = new JsonAppSettingsStore(Path.Combine(_tempDir, "managed-settings.json"));
+        var shell = new RecordingShell();
+        var installer = new FakePlatformUpdateInstaller(
+            UpdateDownloadPhase.InstallingUpdate,
+            new UpdateInstallResult(Succeeded: true));
+        var updateService = new FakeUpdateService(AppInstallKind.Installed, release, pkgPath);
+
+        using var vm = new UpdateViewModel(updateService, settingsStore, shell, new SyncDispatcher(), Timeout.InfiniteTimeSpan, installer);
+
+        await vm.CheckForUpdatesAsync();
+        Assert.Equal("Download & Install", vm.PrimaryUpdateActionLabel);
+
+        await vm.ApplyUpdateCommand.ExecuteAsync(null);
+        Assert.Equal(pkgPath, installer.LastInstalledPackagePath);
+        Assert.Equal(UpdateDownloadPhase.InstallingUpdate, vm.ActiveDownloadPhase);
+
+        // Canceled prompt resets UI and surfaces status notice
+        var canceledInstaller = new FakePlatformUpdateInstaller(
+            UpdateDownloadPhase.InstallingUpdate,
+            new UpdateInstallResult(Succeeded: false, WasCanceled: true, ErrorMessage: "Authentication was canceled or denied."));
+        string? reportedTitle = null;
+        using var cancelVm = new UpdateViewModel(updateService, settingsStore, shell, new SyncDispatcher(), Timeout.InfiniteTimeSpan, canceledInstaller)
+        {
+            StatusReporter = (title, _, _) => reportedTitle = title,
+        };
+
+        await cancelVm.CheckForUpdatesAsync();
+        await cancelVm.ApplyUpdateCommand.ExecuteAsync(null);
+        Assert.False(cancelVm.IsDownloadingUpdate);
+        Assert.Equal("Update Canceled", reportedTitle);
+
+        // Failed install resets UI and reports error
+        var failedInstaller = new FakePlatformUpdateInstaller(
+            UpdateDownloadPhase.InstallingUpdate,
+            new UpdateInstallResult(Succeeded: false, ErrorMessage: "dpkg dependency error"));
+        string? failTitle = null;
+        string? failMessage = null;
+        using var failVm = new UpdateViewModel(updateService, settingsStore, shell, new SyncDispatcher(), Timeout.InfiniteTimeSpan, failedInstaller)
+        {
+            StatusReporter = (title, msg, _) =>
+            {
+                failTitle = title;
+                failMessage = msg;
+            },
+        };
+
+        await failVm.CheckForUpdatesAsync();
+        await failVm.ApplyUpdateCommand.ExecuteAsync(null);
+        Assert.False(failVm.IsDownloadingUpdate);
+        Assert.Equal("Update Failed", failTitle);
+        Assert.Equal("dpkg dependency error", failMessage);
+    }
+
     private sealed class FakeHttpHandler(Func<HttpRequestMessage, HttpResponseMessage> responder) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
@@ -425,6 +565,24 @@ public sealed class GitHubUpdateServiceTests : IDisposable
             }
 
             return Task.FromResult(downloadResultOverride ?? new UpdateDownloadResult(true, installerPath));
+        }
+    }
+
+    private sealed class FakePlatformUpdateInstaller(
+        UpdateDownloadPhase installPhase,
+        UpdateInstallResult result) : IPlatformUpdateInstaller
+    {
+        public string? LastInstalledPackagePath { get; private set; }
+        public AppInstallKind InstallKind => AppInstallKind.Installed;
+        public PlatformUpdatePackageSpec? PackageSpec => null;
+        public UpdateDownloadPhase InstallPhase => installPhase;
+
+        public Task<UpdateInstallResult> InstallVerifiedPackageAsync(
+            string packagePath,
+            CancellationToken cancellationToken = default)
+        {
+            LastInstalledPackagePath = packagePath;
+            return Task.FromResult(result);
         }
     }
 

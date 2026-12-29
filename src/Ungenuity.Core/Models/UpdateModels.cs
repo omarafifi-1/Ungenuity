@@ -36,6 +36,7 @@ public enum UpdateDownloadPhase
     Downloading,
     VerifyingChecksum,
     LaunchingInstaller,
+    InstallingUpdate,
 }
 
 public sealed record UpdateDownloadProgress(
@@ -56,3 +57,13 @@ public sealed record UpdateDownloadResult(
     bool Succeeded,
     string? InstallerPath = null,
     string? ErrorMessage = null);
+
+public sealed record UpdateInstallResult(
+    bool Succeeded,
+    bool WasCanceled = false,
+    string? ErrorMessage = null);
+
+public sealed record PlatformUpdatePackageSpec(
+    string ExactFileNameTemplate,
+    string FallbackPrefix,
+    string FallbackSuffix);

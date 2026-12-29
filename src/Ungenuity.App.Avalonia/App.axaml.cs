@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
@@ -23,6 +24,7 @@ public sealed class App : Application
     private MainWindow? _mainWindow;
     private AvaloniaTrayService? _trayService;
     private int _isExitingFlag;
+    private int _relaunchAfterExitFlag;
 
     private bool IsExiting => Volatile.Read(ref _isExitingFlag) != 0;
 
@@ -74,30 +76,37 @@ public sealed class App : Application
 
             desktop.ShutdownMode = ShutdownMode.OnExplicitShutdown;
 
+            void RequestExitApplication()
+            {
+                void ShutdownOnUi()
+                {
+                    if (_mainWindow is not null)
+                    {
+                        _mainWindow.MinimizeToTrayOnClose = false;
+                    }
+
+                    desktop.Shutdown(0);
+                }
+
+                if (Dispatcher.UIThread.CheckAccess())
+                {
+                    ShutdownOnUi();
+                }
+                else
+                {
+                    Dispatcher.UIThread.Post(ShutdownOnUi);
+                }
+            }
+
             _serviceProvider = AvaloniaCompositionRoot.BuildServiceProvider(
                 hidTraceEnabled: options.EnableHidTrace,
                 topLevelProvider: () => _mainWindow,
                 requestShowWindow: BringWindowToFront,
-                requestExitApplication: () =>
+                requestExitApplication: RequestExitApplication,
+                requestRelaunchApplication: () =>
                 {
-                    void ShutdownOnUi()
-                    {
-                        if (_mainWindow is not null)
-                        {
-                            _mainWindow.MinimizeToTrayOnClose = false;
-                        }
-
-                        desktop.Shutdown(0);
-                    }
-
-                    if (Dispatcher.UIThread.CheckAccess())
-                    {
-                        ShutdownOnUi();
-                    }
-                    else
-                    {
-                        Dispatcher.UIThread.Post(ShutdownOnUi);
-                    }
+                    Volatile.Write(ref _relaunchAfterExitFlag, 1);
+                    RequestExitApplication();
                 });
 
             _uiDispatcher = _serviceProvider.GetRequiredService<IUiDispatcher>();
@@ -307,5 +316,41 @@ public sealed class App : Application
         }
 
         ReleaseSingleInstanceCoordinator();
+
+        if (Interlocked.Exchange(ref _relaunchAfterExitFlag, 0) != 0)
+        {
+            TryStartRelaunchedInstance();
+        }
+    }
+
+    private static void TryStartRelaunchedInstance()
+    {
+        try
+        {
+            string? target = null;
+            if (OperatingSystem.IsLinux() && File.Exists("/usr/bin/ungenuity"))
+            {
+                target = "/usr/bin/ungenuity";
+            }
+            else if (!string.IsNullOrWhiteSpace(Environment.ProcessPath) && File.Exists(Environment.ProcessPath))
+            {
+                target = Environment.ProcessPath;
+            }
+
+            if (string.IsNullOrWhiteSpace(target))
+            {
+                return;
+            }
+
+            Process.Start(new ProcessStartInfo
+            {
+                FileName = target,
+                UseShellExecute = false,
+            });
+        }
+        catch (Exception ex)
+        {
+            StartupLogger.LogException("AvaloniaRelaunchAfterUpdate", ex);
+        }
     }
 }

@@ -27,4 +27,6 @@ public interface IPlatformShellService
     void RequestExitApplication()
     {
     }
+
+    void RequestRelaunchApplication() => RequestExitApplication();
 }
