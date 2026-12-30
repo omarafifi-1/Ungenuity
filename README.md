@@ -59,7 +59,7 @@ All 6 supported headsets work on **both Windows and Linux** with native USB HID 
 
 ### Windows `x64` (Inno Setup Installer)
 
-1. Download and run **`Ungenuity-Setup-v3.1.0-win-x64.exe`** from the [Releases](../../releases) page.
+1. Download and run **`Ungenuity-Setup-v3.2.0-win-x64.exe`** from the [Releases](../../releases) page.
 2. Follow the setup wizard. It installs a single-file `Ungenuity.exe` and can optionally download and configure the companion Windows audio tools automatically:
    - **Equalizer APO** *(Software EQ & Mic DSP)* — Check your headset's **Playback** and **Microphone** devices when its Device Selector opens, then reboot if prompted.
    - **SoundVolumeView** *(Spatial Audio switching)* — Configured automatically.
@@ -72,15 +72,15 @@ Download the package for your distribution from the [Releases](../../releases) p
 
 - **Debian / Ubuntu / Pop!_OS (`.deb`):**
   ```bash
-  sudo apt install ./ungenuity_3.1.0_amd64.deb
+  sudo apt install ./ungenuity_3.2.0_amd64.deb
   ```
 - **Fedora / Bazzite / RHEL / openSUSE (`.rpm`):**
   ```bash
-  sudo dnf install ./ungenuity-3.1.0-1.x86_64.rpm
+  sudo dnf install ./ungenuity-3.2.0-1.x86_64.rpm
   ```
 - **Arch Linux / CachyOS / EndeavourOS (`.pkg.tar.zst`):**
   ```bash
-  sudo pacman -U ./ungenuity-3.1.0-1-x86_64.pkg.tar.zst
+  sudo pacman -U ./ungenuity-3.2.0-1-x86_64.pkg.tar.zst
   ```
 
 **Linux package notes:**
@@ -113,7 +113,7 @@ Download the package for your distribution from the [Releases](../../releases) p
 Because Ungenuity is an unsigned independent open-source release, **Windows Defender SmartScreen** may show an *"Unknown publisher"* prompt. You can verify every download against `SHA256SUMS.txt` on the [Releases](../../releases) page:
 
 ```powershell
-Get-FileHash .\Ungenuity-Setup-v3.1.0-win-x64.exe -Algorithm SHA256
+Get-FileHash .\Ungenuity-Setup-v3.2.0-win-x64.exe -Algorithm SHA256
 ```
 
 ```bash
@@ -173,7 +173,7 @@ Versions are managed centrally in `Directory.Build.props` and kept in sync acros
 ```powershell
 # Local Windows x64 build (unit tests, single-file publish, Inno Setup installer, SHA256SUMS.txt)
 # Requires Inno Setup 6.6+ / 7 (ISCC.exe)
-.\scripts\build-release.ps1 -Version 3.1.0
+.\scripts\build-release.ps1 -Version 3.2.0
 ```
 
 <details>
