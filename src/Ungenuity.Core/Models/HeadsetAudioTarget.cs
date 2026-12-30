@@ -97,4 +97,12 @@ public sealed record HeadsetAudioTarget(
         SpatialDeviceId: @"HyperX Cloud II Wireless\Device\Speakers\Render",
         VendorId: 0x0951,
         ProductIds: [0x1718]);
+
+    public static HeadsetAudioTarget Cloud2WirelessHp { get; } = new(
+        EndpointNameToken: "HyperX Cloud II Wireless",
+        PlaybackApoDeviceScope: "Speakers HyperX Cloud II Wireless",
+        CaptureApoDeviceScope: "Microphone HyperX Cloud II Wireless",
+        SpatialDeviceId: @"HyperX Cloud II Wireless\Device\Speakers\Render",
+        VendorId: 0x03F0,
+        ProductIds: [0x018B]);
 }

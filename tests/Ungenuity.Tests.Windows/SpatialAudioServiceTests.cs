@@ -298,6 +298,33 @@ public sealed class SpatialAudioServiceTests
     }
 
     [Fact]
+    public async Task SetAudioTarget_Cloud2WirelessHp_UsesSpeakersSpatialIdAndSwitchesToResolvedMmDeviceId()
+    {
+        string exePath = @"C:\app\Tools\SoundVolumeView.exe";
+        var runner = new FakeProcessRunner(_ => new ProcessExecutionResult(0, string.Empty, string.Empty));
+        var service = new SpatialAudioService(
+            processRunner: runner,
+            configuredExecutablePath: exePath,
+            fileExists: _ => true);
+
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessHp);
+        Assert.Equal(@"HyperX Cloud II Wireless\Device\Speakers\Render", service.DeviceId);
+
+        const string mmDeviceId = "{0.0.0.00000000}.{20202020-2020-2020-2020-202020202020}";
+        service.SetResolvedPlaybackEndpoint(new AudioEndpointInfo(
+            mmDeviceId,
+            "Speakers (HyperX Cloud II Wireless)",
+            IsDefault: true,
+            DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"));
+
+        SpatialSwitchResult result = await service.SetModeAsync(SpatialMode.WindowsSonic);
+
+        Assert.True(result.Succeeded);
+        var call = Assert.Single(runner.Calls);
+        Assert.Equal(["/SetSpatial", mmDeviceId, SpatialAudioService.WindowsSonicFormat], call.Arguments);
+    }
+
+    [Fact]
     public async Task SetModeAsync_DtsReadbackImmediateSuccess_ReturnsVerifiedSuccess()
     {
         string exePath = @"C:\app\Tools\SoundVolumeView.exe";

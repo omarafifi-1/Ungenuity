@@ -20,3 +20,6 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="098d", MODE="06
 
 # HyperX Cloud II Wireless (Kingston) - 0x0951:0x1718
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0951", ATTRS{idProduct}=="1718", MODE="0660", TAG+="uaccess"
+
+# HyperX Cloud II Wireless (HP) - 0x03F0:0x018B
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="03f0", ATTRS{idProduct}=="018b", MODE="0660", TAG+="uaccess"

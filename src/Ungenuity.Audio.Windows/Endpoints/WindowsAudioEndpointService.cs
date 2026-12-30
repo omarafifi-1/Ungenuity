@@ -15,6 +15,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     private readonly MtaComDispatcher _mtaDispatcher = new();
     private string _headsetNameToken;
+    private string _playbackConnectorToken = HeadsetEndpointMatcher.PlaybackConnectorToken;
 
     private MMDeviceEnumerator? _enumerator;
     private NotificationClient? _notificationClient;
@@ -41,6 +42,8 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
     public string HeadsetNameToken => Volatile.Read(ref _headsetNameToken);
 
+    internal string PlaybackConnectorToken => Volatile.Read(ref _playbackConnectorToken);
+
     private bool IsDisposed => Volatile.Read(ref _disposedFlag) != 0;
 
     public event EventHandler<AudioVolumeChangedEventArgs>? EndpointVolumeChanged;
@@ -53,6 +56,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         ArgumentException.ThrowIfNullOrWhiteSpace(audioTarget.EndpointNameToken);
 
         Volatile.Write(ref _headsetNameToken, audioTarget.EndpointNameToken.Trim());
+        Volatile.Write(ref _playbackConnectorToken, HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(audioTarget));
 
         if (_initialized && !IsDisposed)
         {
@@ -86,7 +90,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
         return HeadsetEndpointMatcher.FindBestMatch(
             endpoints,
             Volatile.Read(ref _headsetNameToken),
-            HeadsetEndpointMatcher.PlaybackConnectorToken);
+            Volatile.Read(ref _playbackConnectorToken));
     }
 
     public async Task<AudioEndpointInfo?> FindHeadsetCaptureEndpointAsync(CancellationToken cancellationToken = default)
@@ -462,7 +466,7 @@ public sealed class WindowsAudioEndpointService : IAudioEndpointService
 
         RebindTrackedDeviceOnMta(
             DataFlow.Render,
-            HeadsetEndpointMatcher.PlaybackConnectorToken,
+            Volatile.Read(ref _playbackConnectorToken),
             isCapture: false,
             ref _trackedPlaybackDevice,
             ref _playbackVolumeHandler);

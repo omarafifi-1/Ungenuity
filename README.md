@@ -25,7 +25,7 @@ Official **Windows `x64`** builds ship as an Inno Setup installer (`.exe`), and 
 
 ## Supported Headsets
 
-All 5 supported headsets work on **both Windows and Linux** with native USB HID controls, 10-band software EQ, microphone DSP (RNNoise, high-pass filter, 3-band voice EQ, live metering), and HeSuVi spatial audio — plus DTS Headphone:X / Windows Sonic and global custom keybinds on Windows:
+All 6 supported headsets work on **both Windows and Linux** with native USB HID controls, 10-band software EQ, microphone DSP (RNNoise, high-pass filter, 3-band voice EQ, live metering), and HeSuVi spatial audio — plus DTS Headphone:X / Windows Sonic and global custom keybinds on Windows:
 
 | Model | VID:PID | Since | Native USB HID Controls |
 |---|---|---|---|
@@ -34,12 +34,13 @@ All 5 supported headsets work on **both Windows and Linux** with native USB HID 
 | **HyperX Cloud III S Wireless** | `0x03F0:0x06BE`, `0x03F0:0x02CC` | `v1.1.0` | Live battery %, charging state, Standby/Connected detection, Sidetone toggle & gain (`-6` to `+6 dB`), Auto Power-Off (`Off / 10 / 20 / 30 min`), Voice Prompts toggle, hardware mic-mute status, **10-band On-Device Hardware EQ (`±8 dB`)** |
 | **HyperX Cloud Alpha Wireless** | `0x03F0:0x098D` | `v2.2.0` | Live battery % & USB-C charging state, Standby/Connected detection, Sidetone toggle (with wake restore), Auto Power-Off (`10 / 20 / 30 min`), Voice Prompts toggle, hardware mic-mute status, boom-mic attach/detach detection |
 | **HyperX Cloud II Wireless (Kingston)** | `0x0951:0x1718` | `v2.4.0` | Live battery % & charging state, firmware version, Standby/Wake reconnect, interactive Sidetone ON/OFF, Auto Power-Off (`Off / 10 / 20 / 30 min`), live read-only hardware mic-mute & 7.1 Surround status indicators |
+| **HyperX Cloud II Wireless (HP)** | `0x03F0:0x018B` | `v3.2.0` | Live battery % & charging state, Standby/Wake reconnect, interactive Sidetone ON/OFF with earcup sync, Auto Power-Off (`Off / 10 / 20 / 30 min`), live hardware mic-mute status, boom-mic attach/detach detection |
 
 **Hardware Notes:**
 - **Cloud III Wired:** The inline mic-mute switch and volume wheel on the 3.5 mm cable are analog and do not emit USB HID events. The 2026 revision (`0x03CC` / `0x0ACE`) does not include a bundled DTS:X hardware license (while HeSuVi, Windows Sonic, EQ, RNNoise, and personal Microsoft Store DTS Sound Unbound licenses all work).
 - **Cloud III S Wireless:** Enabling **On-Device Hardware EQ** stores the 10-band curve in headset flash and automatically pauses software playback EQ (Equalizer APO on Windows / PipeWire playback EQ on Linux), leaving Spatial Audio / HeSuVi and Mic DSP active so EQ is never doubled. Because preamp isn't supported in Hardware EQ mode, the Preamp control locks without losing your saved Software EQ preamp value, and a one-click **Normalize EQ** button lowers all bands equally so the highest peak sits at `0.0 dB` (`-8.0 dB` limit).
 - **Cloud Alpha Wireless:** Hardware sidetone is toggle-only over USB HID (`ON` / `OFF`, no hardware gain slider) and is automatically re-applied after headset power cycles.
-- **Cloud II Wireless (Kingston `0951:1718`):** Covers the **Kingston `0951:1718`** revision (newer HP `03F0` DTS revisions use a different protocol). Hardware sidetone is binary `ON` / `OFF` over USB HID (no hardware gain slider), while 7.1 Surround and hardware mic mute are live read-only status indicators driven by the earcup buttons.
+- **Cloud II Wireless (Kingston `0951:1718` & HP `03F0:018B`):** Both revisions use binary toggle-only sidetone (`ON` / `OFF`, no hardware gain slider) and live hardware mic-mute status. **Kingston (`0951:1718`)** exposes firmware version and read-only 7.1 Surround status over USB HID; **HP (`03F0:018B`)** adds boom-mic attach/detach detection and earcup sidetone hold sync, with no hardware 7.1 HID toggle. Other unverified HP `03F0` sister PIDs are not enabled yet.
 - **Firmware Updates:** Ungenuity intentionally does not perform headset or USB dongle firmware updates for safety. If HyperX releases a firmware update for your model, install HyperX NGENUITY (or HyperX's standalone updater) once to apply it, then uninstall it.
 
 ## Features
@@ -84,7 +85,7 @@ Download the package for your distribution from the [Releases](../../releases) p
 
 **Linux package notes:**
 - Bundles `librnnoise_ladspa.so` (`v1.22`) under `/usr/lib/ungenuity/ladspa/` so it never conflicts with distro `noise-suppression-for-voice` packages in `/usr/lib/ladspa/`.
-- Automatically installs `/usr/lib/udev/rules.d/60-ungenuity.rules` for non-root `/dev/hidraw` access to all 5 supported HyperX headsets (**unplug and replug** your headset or wireless dongle once after installing if it was already connected).
+- Automatically installs `/usr/lib/udev/rules.d/60-ungenuity.rules` for non-root `/dev/hidraw` access to all 6 supported HyperX headsets (**unplug and replug** your headset or wireless dongle once after installing if it was already connected).
 - Uses PipeWire + WirePlumber via standalone managed `pipewire -c` filter-chain processes without modifying or restarting your system daemon.
 - User profiles and settings are stored in `~/.config/Ungenuity/` and preserved across package upgrades and removals.
 - **Global Custom Keybinds** is currently **Windows-only** and hidden on Linux.
@@ -142,7 +143,7 @@ Want to report a firmware quirk or help add support for another HyperX USB/wirel
 
 ## Roadmap
 
-- **Additional HyperX USB & Wireless Headsets (Community-Driven):** Adding new models depends on real hardware dumps and testers — priority targets include **Cloud II Wireless (HP `03F0` DTS revision)**, Cloud Core Wireless, Cloud Flight / Flight S, Cloud Stinger Core / Stinger 2 Wireless, and Cloud II Wired (USB DAC).
+- **Additional HyperX USB & Wireless Headsets (Community-Driven):** Adding new models depends on real hardware dumps and testers — priority targets include Cloud Core Wireless, Cloud Flight / Flight S, Cloud Stinger Core / Stinger 2 Wireless, and Cloud II Wired (USB DAC).
 - **Linux Global Keybinds (Future):** May be revisited once Wayland `org.freedesktop.portal.GlobalShortcuts` implementations stabilize across GNOME, KDE, and wlroots compositors.
 - **Out of Scope:** Pure 3.5 mm analog headsets without a USB DAC or wireless dongle expose no USB HID interface and cannot be controlled over HID.
 
@@ -189,7 +190,7 @@ dotnet publish src/Ungenuity.App.Avalonia/Ungenuity.App.Avalonia.csproj -c Relea
 - `Directory.Build.props` — Single-source-of-truth MSBuild version metadata shared across projects, installer, and release scripts.
 - `src/Ungenuity.Core` — Domain models, `HeadsetCapabilities`, `HeadsetAudioTarget`, keybind contracts, and driver/service interfaces.
 - `src/Ungenuity.Presentation` — Shared cross-platform MVVM ViewModels and presentation services.
-- `src/Ungenuity.Hardware.Hid` — HidSharp Feature & Interrupt transports (`HidInterruptSession`), Windows overlapped single-handle HID transport (`KingstonHidSession`), `FileHidTraceLogger`, `HeadsetDriverRegistry`, and HyperX drivers (`Cloud3Wired`, `Cloud3Wireless`, `Cloud3SWireless`, `CloudAlphaWireless`, `Cloud2WirelessKingston`).
+- `src/Ungenuity.Hardware.Hid` — HidSharp Feature & Interrupt transports (`HidInterruptSession`), Windows overlapped single-handle HID transport (`KingstonHidSession`), `FileHidTraceLogger`, `HeadsetDriverRegistry`, and HyperX drivers (`Cloud3Wired`, `Cloud3Wireless`, `Cloud3SWireless`, `CloudAlphaWireless`, `Cloud2WirelessKingston`, `Cloud2WirelessHp`).
 - `src/Ungenuity.Audio.Windows` — Atomic Equalizer APO writer (`{ENDPOINT_GUID}` scoping), NAudio MTA COM dispatcher, synthesized PCM confirmation cues, locale-independent endpoint matching, `SpatialAudioService`, and JSON profile storage.
 - `src/Ungenuity.Audio.Linux` — PipeWire / WirePlumber endpoint matching, standalone `pipewire -c` filter-chain DSP writer, live `pw-cli` updates, bundled RNNoise LADSPA resolver, HeSuVi convolution, and diagnostics.
 - `src/Ungenuity.App.Avalonia` — Unified cross-platform Avalonia 12 desktop client (`win-x64` & `linux-x64`), passive Win32 Raw Input (`RIDEV_INPUTSINK`) global keybinds (Windows), system tray, and single-instance coordinator.

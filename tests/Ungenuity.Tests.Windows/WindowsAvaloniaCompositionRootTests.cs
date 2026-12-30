@@ -48,6 +48,12 @@ public sealed class WindowsAvaloniaCompositionRootTests : IDisposable
             Cloud3WiredPacketBuilder.ProductId);
         var wiredDriver = Assert.IsType<Cloud3WiredDriver>(createdWired);
         Assert.Same(provider.GetRequiredService<IHidTraceLogger>(), wiredDriver.TraceLogger);
+
+        await using IHeadsetDriver createdCloud2Hp = registry.CreateDriver(
+            Cloud2WirelessHpProtocol.VendorId,
+            Cloud2WirelessHpProtocol.ProductId);
+        var cloud2HpDriver = Assert.IsType<Cloud2WirelessHpDriver>(createdCloud2Hp);
+        Assert.Same(provider.GetRequiredService<IHidTraceLogger>(), cloud2HpDriver.TraceLogger);
         Assert.IsType<EqualizerApoConfigWriter>(provider.GetRequiredService<IDspConfigWriter>());
         Assert.IsType<WindowsAudioEndpointService>(provider.GetRequiredService<IAudioEndpointService>());
         Assert.IsType<WindowsRawInputShortcutService>(provider.GetRequiredService<IGlobalShortcutService>());

@@ -572,4 +572,36 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
             actual,
             StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task SetAudioTarget_Cloud2WirelessHp_UsesSpeakersFallbackAndResolvedEndpointGuid()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        writer.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessHp);
+
+        Assert.Equal("Speakers HyperX Cloud II Wireless", writer.PlaybackDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud II Wireless", writer.CaptureDeviceScope);
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("HpFallback"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+        Assert.StartsWith("Device: Speakers HyperX Cloud II Wireless\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: Microphone HyperX Cloud II Wireless\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
+
+        writer.SetResolvedEndpoints(
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{20202020-2020-2020-2020-202020202020}",
+                "Speakers (HyperX Cloud II Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.1.00000000}.{30303030-3030-3030-3030-303030303030}",
+                "Microphone (HyperX Cloud II Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"));
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("HpGuid"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+        Assert.StartsWith("Device: {20202020-2020-2020-2020-202020202020}\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: {30303030-3030-3030-3030-303030303030}\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
+    }
 }
