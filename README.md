@@ -40,6 +40,7 @@ All 5 supported headsets work on **both Windows and Linux** with native USB HID 
 - **Cloud III S Wireless:** Enabling **On-Device Hardware EQ** stores the 10-band curve in headset flash and automatically pauses software playback EQ (Equalizer APO on Windows / PipeWire playback EQ on Linux), leaving Spatial Audio / HeSuVi and Mic DSP active so EQ is never doubled. Because preamp isn't supported in Hardware EQ mode, the Preamp control locks without losing your saved Software EQ preamp value, and a one-click **Normalize EQ** button lowers all bands equally so the highest peak sits at `0.0 dB` (`-8.0 dB` limit).
 - **Cloud Alpha Wireless:** Hardware sidetone is toggle-only over USB HID (`ON` / `OFF`, no hardware gain slider) and is automatically re-applied after headset power cycles.
 - **Cloud II Wireless (Kingston `0951:1718`):** Covers the **Kingston `0951:1718`** revision (newer HP `03F0` DTS revisions use a different protocol). Hardware sidetone is binary `ON` / `OFF` over USB HID (no hardware gain slider), while 7.1 Surround and hardware mic mute are live read-only status indicators driven by the earcup buttons.
+- **Firmware Updates:** Ungenuity intentionally does not perform headset or USB dongle firmware updates for safety. If HyperX releases a firmware update for your model, install HyperX NGENUITY (or HyperX's standalone updater) once to apply it, then uninstall it.
 
 ## Features
 

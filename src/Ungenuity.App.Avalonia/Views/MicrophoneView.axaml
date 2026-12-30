@@ -25,6 +25,8 @@
         </StackPanel>
       </controls:CardContainer.HeaderRight>
 
+      <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                    VerticalScrollBarVisibility="Auto">
       <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" RowSpacing="14">
 
         <!-- Capture Endpoint Readout -->
@@ -224,6 +226,7 @@
         </Border>
 
       </Grid>
+      </ScrollViewer>
     </controls:CardContainer>
 
     <!-- Right Card: Voice Processing (Mic DSP) -->

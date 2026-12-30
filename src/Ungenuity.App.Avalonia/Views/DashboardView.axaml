@@ -6,6 +6,8 @@
              x:DataType="pvm:MainViewModel">
 
   <!-- Unified 3-Column Bento Grid so vertical seams align pixel-for-pixel across Row 0 and Row 1 -->
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
   <Grid RowDefinitions="Auto,*"
         ColumnDefinitions="1*,1*,1.05*"
         ColumnSpacing="{DynamicResource PageGridGap}"
@@ -244,7 +246,7 @@
                             Grid.Column="2"
                             Header="HEADSET &amp; POWER"
                             Padding="18"
-                            IsVisible="{Binding DeviceDiagnostics.HasWirelessPowerFeatures}">
+                            IsVisible="{Binding DeviceDiagnostics.ShowWirelessPowerCard}">
       <controls:CardContainer.HeaderRight>
         <Button Classes="card-nav-link"
                 Content="Configure →"
@@ -412,6 +414,62 @@
       </StackPanel>
     </controls:CardContainer>
 
+    <!-- ROW 0, COL 2 (Disconnected): Headset & Power (Neutral State) -->
+    <controls:CardContainer Grid.Row="0"
+                            Grid.Column="2"
+                            Header="HEADSET &amp; POWER"
+                            Padding="18"
+                            IsVisible="{Binding DeviceDiagnostics.ShowDisconnectedHardwareCard}">
+      <controls:CardContainer.HeaderRight>
+        <Button Classes="card-nav-link"
+                Content="Configure →"
+                Command="{Binding NavigateToTabCommand}"
+                CommandParameter="4" />
+      </controls:CardContainer.HeaderRight>
+
+      <StackPanel VerticalAlignment="Center" Spacing="0">
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,0,0,8">
+          <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Model" />
+            <TextBlock Grid.Column="1"
+                       Classes="label-text"
+                       FontSize="12"
+                       HorizontalAlignment="Right"
+                       VerticalAlignment="Center"
+                       Text="{Binding DeviceDiagnostics.SidebarDeviceDisplayName}"
+                       TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="Connection" />
+            <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+          </Grid>
+        </Border>
+
+        <Border BorderBrush="{DynamicResource BorderSubtle}"
+                BorderThickness="0,0,0,1"
+                Padding="0,8">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="USB VID:PID" />
+            <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="{Binding DeviceDiagnostics.UsbVidPidDisplay}" />
+          </Grid>
+        </Border>
+
+        <Border Padding="0,8,0,0">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Grid.Column="0" Classes="muted-text" VerticalAlignment="Center" Text="{Binding DeviceDiagnostics.DspBackendName}" />
+            <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="{Binding EqStatusLabel}" />
+          </Grid>
+        </Border>
+      </StackPanel>
+    </controls:CardContainer>
+
     <!-- ROW 1, COL 0..1: 10-Band Equalizer (Read-Only Curve Preview) -->
     <controls:CardContainer Grid.Row="1"
                             Grid.Column="0"
@@ -561,4 +619,5 @@
     </controls:CardContainer>
 
   </Grid>
+  </ScrollViewer>
 </UserControl>

@@ -38,13 +38,21 @@ public sealed class WindowsAudioBackendToolsService : IAudioBackendToolsService
             return null;
         }
 
-        string configuratorPath = Path.Combine(dspBackendPath, "Configurator.exe");
+        string root = dspBackendPath.Trim();
+
+        string deviceSelectorPath = Path.Combine(root, "DeviceSelector.exe");
+        if (File.Exists(deviceSelectorPath))
+        {
+            return deviceSelectorPath;
+        }
+
+        string configuratorPath = Path.Combine(root, "Configurator.exe");
         if (File.Exists(configuratorPath))
         {
             return configuratorPath;
         }
 
-        string editorPath = Path.Combine(dspBackendPath, "Editor.exe");
+        string editorPath = Path.Combine(root, "Editor.exe");
         return File.Exists(editorPath) ? editorPath : null;
     }
 

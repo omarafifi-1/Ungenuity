@@ -14,6 +14,32 @@ internal static class WindowChromeState
 {
     internal const double LinuxRoundedCornerRadius = 12.0;
 
+    internal static Size ClampInitialSizeToWorkingArea(
+        Size desiredSize,
+        Size minSize,
+        Size workingAreaLogical,
+        double margin = 24.0)
+    {
+        if (workingAreaLogical.Width <= 0.0 || workingAreaLogical.Height <= 0.0)
+        {
+            return desiredSize;
+        }
+
+        double maxWidth = workingAreaLogical.Width > margin
+            ? workingAreaLogical.Width - margin
+            : workingAreaLogical.Width;
+        double maxHeight = workingAreaLogical.Height > margin
+            ? workingAreaLogical.Height - margin
+            : workingAreaLogical.Height;
+
+        double floorWidth = Math.Min(minSize.Width, workingAreaLogical.Width);
+        double floorHeight = Math.Min(minSize.Height, workingAreaLogical.Height);
+
+        double width = Math.Clamp(desiredSize.Width, floorWidth, Math.Max(floorWidth, maxWidth));
+        double height = Math.Clamp(desiredSize.Height, floorHeight, Math.Max(floorHeight, maxHeight));
+        return new Size(width, height);
+    }
+
     internal static CornerRadius ResolveCornerRadius(
         bool isLinux,
         WindowState windowState,

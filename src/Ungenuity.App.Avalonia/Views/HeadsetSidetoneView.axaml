@@ -5,6 +5,8 @@
              x:Class="Ungenuity.App.Avalonia.Views.HeadsetSidetoneView"
              x:DataType="pvm:MainViewModel">
 
+  <ScrollViewer HorizontalScrollBarVisibility="Disabled"
+                VerticalScrollBarVisibility="Auto">
   <Grid RowDefinitions="Auto,*"
         RowSpacing="{DynamicResource PageGridGap}">
 
@@ -21,7 +23,7 @@
                      Classes="body-text"
                      VerticalAlignment="Center"
                      TextWrapping="Wrap"
-                     Text="No headset USB HID interface detected. Connect your HyperX headset and click Reconnect to adjust hardware controls." />
+                     Text="No supported HyperX headset detected. Connect your headset or USB dongle (and ensure NGENUITY is closed), then click Reconnect." />
           <Button Grid.Column="1"
                   Classes="secondary compact"
                   Content="Reconnect"
@@ -155,7 +157,7 @@
       <controls:CardContainer Grid.Column="1"
                               Header="POWER &amp; DEVICE CONTROLS"
                               Padding="{DynamicResource PageCardPadding}"
-                              IsVisible="{Binding DeviceDiagnostics.HasWirelessPowerFeatures}">
+                              IsVisible="{Binding DeviceDiagnostics.ShowWirelessPowerCard}">
         <controls:CardContainer.HeaderRight>
           <Button Classes="secondary compact"
                   Content="Reconnect"
@@ -361,6 +363,117 @@
         </StackPanel>
       </controls:CardContainer>
 
+      <!-- Right Card Variant C: Neutral Disconnected Hardware Status -->
+      <controls:CardContainer Grid.Column="1"
+                              Header="HARDWARE STATUS"
+                              Padding="{DynamicResource PageCardPadding}"
+                              IsVisible="{Binding DeviceDiagnostics.ShowDisconnectedHardwareCard}">
+        <controls:CardContainer.HeaderRight>
+          <Button Classes="secondary compact"
+                  Content="Reconnect"
+                  Command="{Binding DeviceDiagnostics.ReconnectHeadsetCommand}" />
+        </controls:CardContainer.HeaderRight>
+
+        <StackPanel Spacing="18">
+
+          <!-- Disconnected Overview Well -->
+          <Border Background="{DynamicResource BgGraphWell}"
+                  BorderBrush="{DynamicResource BorderSubtle}"
+                  BorderThickness="1"
+                  CornerRadius="{DynamicResource RadiusControl}"
+                  Padding="16,14">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <Border Grid.Column="0"
+                      Width="38"
+                      Height="38"
+                      CornerRadius="{DynamicResource RadiusControl}"
+                      Background="{DynamicResource BgCardElevated}"
+                      BorderBrush="{DynamicResource BorderSubtle}"
+                      BorderThickness="1">
+                <Viewbox Width="18"
+                         Height="18"
+                         Stretch="Uniform"
+                         HorizontalAlignment="Center"
+                         VerticalAlignment="Center">
+                  <Path Stretch="Uniform"
+                        Stroke="{DynamicResource TextMuted}"
+                        StrokeThickness="2.0"
+                        StrokeLineCap="Round"
+                        StrokeJoin="Round"
+                        Data="{DynamicResource IconHeadset}" />
+                </Viewbox>
+              </Border>
+
+              <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                <TextBlock Classes="label-text"
+                           Text="{Binding DeviceDiagnostics.SidebarDeviceDisplayName}"
+                           TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="secondary-text"
+                           Text="No active USB HID connection" />
+              </StackPanel>
+
+              <controls:StatusPill Grid.Column="2"
+                                   Tone="Muted"
+                                   Content="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+            </Grid>
+          </Border>
+
+          <!-- Neutral Diagnostics Summary Rows -->
+          <StackPanel Spacing="0">
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Model" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-sm"
+                           Foreground="{DynamicResource TextPrimary}"
+                           HorizontalAlignment="Right"
+                           VerticalAlignment="Center"
+                           Text="{Binding DeviceDiagnostics.SidebarDeviceDisplayName}"
+                           TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="USB VID:PID" />
+                <TextBlock Grid.Column="1" Classes="metric-sm" VerticalAlignment="Center" Text="{Binding DeviceDiagnostics.UsbVidPidDisplay}" />
+              </Grid>
+            </Border>
+
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,10">
+              <Grid ColumnDefinitions="*,Auto">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Connection" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-sm"
+                           Foreground="{DynamicResource TextPrimary}"
+                           VerticalAlignment="Center"
+                           Text="{Binding DeviceDiagnostics.ConnectionStatusLabel}" />
+              </Grid>
+            </Border>
+
+            <Border Padding="0,10,0,0">
+              <Grid ColumnDefinitions="Auto,*" ColumnSpacing="12">
+                <TextBlock Grid.Column="0" Classes="secondary-text" VerticalAlignment="Center" Text="Capabilities" />
+                <TextBlock Grid.Column="1"
+                           Classes="metric-sm"
+                           HorizontalAlignment="Right"
+                           TextAlignment="Right"
+                           TextWrapping="Wrap"
+                           Text="{Binding DeviceDiagnostics.CapabilitiesSummary}" />
+              </Grid>
+            </Border>
+          </StackPanel>
+
+        </StackPanel>
+      </controls:CardContainer>
+
     </Grid>
   </Grid>
+  </ScrollViewer>
 </UserControl>

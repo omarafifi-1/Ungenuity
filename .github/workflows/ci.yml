@@ -31,7 +31,7 @@ jobs:
         run: dotnet build src/Ungenuity.App.Avalonia/Ungenuity.App.Avalonia.csproj -f net10.0
 
       - name: Run cross-platform tests
-        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj
+        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj -- RunConfiguration.CollectSourceInformation=false
 
   windows:
     name: Windows (net10.0 / net10.0-windows)
@@ -47,7 +47,7 @@ jobs:
         run: dotnet build Ungenuity.sln
 
       - name: Run cross-platform tests
-        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj --no-build
+        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj --no-build -- RunConfiguration.CollectSourceInformation=false
 
       - name: Run Windows tests
-        run: dotnet test tests/Ungenuity.Tests.Windows/Ungenuity.Tests.Windows.csproj --no-build
+        run: dotnet test tests/Ungenuity.Tests.Windows/Ungenuity.Tests.Windows.csproj --no-build -- RunConfiguration.CollectSourceInformation=false

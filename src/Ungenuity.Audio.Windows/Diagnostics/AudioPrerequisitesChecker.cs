@@ -30,6 +30,8 @@ public sealed class AudioPrerequisitesChecker : IAudioPrerequisitesChecker
         bool isApoInstalled = Directory.Exists(root) &&
             (Directory.Exists(_configWriter.ConfigDirectory) ||
              File.Exists(Path.Combine(root, "EqualizerAPO.dll")) ||
+             File.Exists(Path.Combine(root, "DeviceSelector.exe")) ||
+             File.Exists(Path.Combine(root, "Configurator.exe")) ||
              File.Exists(Path.Combine(root, "Editor.exe")));
 
         if (!isApoInstalled)

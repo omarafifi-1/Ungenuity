@@ -27,6 +27,7 @@ internal static class Program
 
         try
         {
+            UiScaleResolver.ApplyFromSettings();
             return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
         }
         finally

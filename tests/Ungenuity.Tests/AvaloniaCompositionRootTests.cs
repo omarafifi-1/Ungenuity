@@ -212,6 +212,7 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
 
         var linuxMainVm = linuxProvider.GetRequiredService<MainViewModel>();
         Assert.False(linuxMainVm.ShowCustomKeybindsNav);
+        Assert.True(linuxMainVm.DeviceDiagnostics.IsUiScaleSupported);
         Assert.False(linuxMainVm.IsShortcutsSupported);
         Assert.False(linuxMainVm.CustomKeybinds.IsShortcutsSupported);
 
@@ -233,6 +234,7 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
 
         var fallbackMainVm = nonLinuxFallbackProvider.GetRequiredService<MainViewModel>();
         Assert.True(fallbackMainVm.ShowCustomKeybindsNav);
+        Assert.False(fallbackMainVm.DeviceDiagnostics.IsUiScaleSupported);
         fallbackMainVm.NavigateToTabCommand.Execute(MainViewModel.CustomKeybindsTabIndex);
         Assert.Equal(MainViewModel.CustomKeybindsTabIndex, fallbackMainVm.SelectedTabIndex);
     }
@@ -251,5 +253,24 @@ public sealed class AvaloniaCompositionRootTests : IDisposable
         AvaloniaCommandLineOptions both = AvaloniaCommandLineOptions.Parse(["--hid-trace", "--gallery"]);
         Assert.True(both.ShowDesignGallery);
         Assert.True(both.EnableHidTrace);
+    }
+
+    [Fact]
+    public void AvaloniaPlatformShellService_CreateExternalFileStartInfo_SetsWorkingDirectoryAndUseShellExecute()
+    {
+        string dirPath = Path.Combine(_tempDir, "EqualizerAPO");
+        Directory.CreateDirectory(dirPath);
+        string exePath = Path.Combine(dirPath, "DeviceSelector.exe");
+        File.WriteAllBytes(exePath, [0x01]);
+
+        var exeStartInfo = AvaloniaPlatformShellService.CreateExternalFileStartInfo(exePath);
+        Assert.Equal(Path.GetFullPath(exePath), exeStartInfo.FileName);
+        Assert.Equal(Path.GetFullPath(dirPath), exeStartInfo.WorkingDirectory);
+        Assert.True(exeStartInfo.UseShellExecute);
+
+        var dirStartInfo = AvaloniaPlatformShellService.CreateExternalFileStartInfo(dirPath);
+        Assert.Equal(Path.GetFullPath(dirPath), dirStartInfo.FileName);
+        Assert.Equal(Path.GetFullPath(dirPath), dirStartInfo.WorkingDirectory);
+        Assert.True(dirStartInfo.UseShellExecute);
     }
 }

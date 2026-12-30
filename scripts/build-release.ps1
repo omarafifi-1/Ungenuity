@@ -68,12 +68,12 @@ if (-not $SkipTests) {
         throw "Windows test project build failed with exit code $LASTEXITCODE."
     }
 
-    & dotnet vstest $testsAssembly
+    & dotnet vstest $testsAssembly -- RunConfiguration.CollectSourceInformation=false
     if ($LASTEXITCODE -ne 0) {
         throw "Cross-platform unit tests failed with exit code $LASTEXITCODE."
     }
 
-    & dotnet vstest $windowsTestsAssembly
+    & dotnet vstest $windowsTestsAssembly -- RunConfiguration.CollectSourceInformation=false
     if ($LASTEXITCODE -ne 0) {
         throw "Windows unit tests failed with exit code $LASTEXITCODE."
     }

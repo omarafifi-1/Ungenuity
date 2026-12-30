@@ -214,6 +214,21 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
 
     public void RequestExitApplication() => _onExitApplication?.Invoke();
 
+    internal static ProcessStartInfo CreateExternalFileStartInfo(string filePath)
+    {
+        string fullPath = Path.GetFullPath(filePath.Trim());
+        string workingDirectory = Directory.Exists(fullPath)
+            ? fullPath
+            : Path.GetDirectoryName(fullPath) ?? string.Empty;
+
+        return new ProcessStartInfo
+        {
+            FileName = fullPath,
+            WorkingDirectory = workingDirectory,
+            UseShellExecute = true,
+        };
+    }
+
     public bool TryLaunchExternalFile(string filePath)
     {
         if (string.IsNullOrWhiteSpace(filePath) || (!File.Exists(filePath) && !Directory.Exists(filePath)))
@@ -223,11 +238,7 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
 
         try
         {
-            Process.Start(new ProcessStartInfo
-            {
-                FileName = filePath,
-                UseShellExecute = true,
-            });
+            Process.Start(CreateExternalFileStartInfo(filePath));
             return true;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException or IOException)
@@ -268,10 +279,12 @@ public sealed class AvaloniaPlatformShellService : IPlatformShellService
 
         try
         {
+            string fullPath = Path.GetFullPath(filePath.Trim());
             Process.Start(new ProcessStartInfo
             {
-                FileName = filePath,
+                FileName = fullPath,
                 Arguments = arguments ?? string.Empty,
+                WorkingDirectory = Path.GetDirectoryName(fullPath) ?? string.Empty,
                 UseShellExecute = true,
             });
             return true;

@@ -145,6 +145,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     public const int CustomKeybindsTabIndex = 5;
 
+    public const string NoSupportedHeadsetBannerTitle = "No Headset Detected";
+    public const string NoSupportedHeadsetBannerMessage =
+        "No supported HyperX headset detected. Connect your headset or USB dongle (and ensure NGENUITY is closed), then click Reconnect.";
+
     public bool ShowCustomKeybindsNav { get; init; } = !OperatingSystem.IsLinux();
 
     public bool IsShortcutsSupported => Shortcuts.IsSupported;
@@ -296,25 +300,28 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             p => string.Equals(p.Id, activeProfileId, StringComparison.OrdinalIgnoreCase))
             ?? loadedProfiles.FirstOrDefault();
 
-        await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
+        DriverDiscoveryOutcome discovery = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
         ApplyActiveDriverAudioTarget(_activeDriver);
         AttachDriverEvents(_activeDriver);
         _audioEndpointService.EndpointVolumeChanged += OnEndpointVolumeChanged;
         _audioEndpointService.EndpointsChanged += OnEndpointsChanged;
 
-        try
+        if (discovery.FoundSupportedDevice)
         {
-            using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-            connectCts.CancelAfter(DriverConnectTimeout);
-            await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
-        {
-            // Headset may be unplugged at launch or HID access unavailable on host; watcher remains armed or falls back.
-        }
-        catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
-        {
-            StartupLogger.Log("Initial headset HID ConnectAsync timed out after 5 seconds.");
+            try
+            {
+                using var connectCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                connectCts.CancelAfter(DriverConnectTimeout);
+                await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException)
+            {
+                // Headset may be unplugged at launch or HID access unavailable on host; watcher remains armed or falls back.
+            }
+            catch (OperationCanceledException) when (!cancellationToken.IsCancellationRequested)
+            {
+                StartupLogger.Log("Initial headset HID ConnectAsync timed out after 5 seconds.");
+            }
         }
 
         lock (_driverStateGate)
@@ -1045,8 +1052,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         try
         {
-            bool driverSwapped = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
-            if (driverSwapped)
+            DriverDiscoveryOutcome discovery = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
+            if (discovery.DriverSwapped)
             {
                 ApplyActiveDriverAudioTarget(_activeDriver);
                 AttachDriverEvents(_activeDriver);
@@ -1054,10 +1061,25 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 {
                     Microphone.IsHardwareMicMuted = false;
                     Microphone.IsBoomMicAttached = null;
+                    DeviceDiagnostics.UpdateBoomMicState(null);
                     DeviceDiagnostics.UpdateHardwareSidetoneState(null);
                     DeviceDiagnostics.UpdateHardwareSurroundState(null);
                     UpdateDriverPresentation();
                 }).ConfigureAwait(false);
+            }
+
+            if (!discovery.FoundSupportedDevice)
+            {
+                await RefreshEndpointsAsync().ConfigureAwait(false);
+                await _dispatcher.InvokeAsync(() =>
+                {
+                    UpdateDriverPresentation();
+                    ShowStatusBanner(
+                        NoSupportedHeadsetBannerTitle,
+                        NoSupportedHeadsetBannerMessage,
+                        isError: true);
+                }).ConfigureAwait(false);
+                return;
             }
 
             HeadsetConnectionState previousState = _activeDriver.ConnectionState;
@@ -1065,7 +1087,16 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
             await RefreshEndpointsAsync().ConfigureAwait(false);
 
-            await _dispatcher.InvokeAsync(() => UpdateDriverPresentation()).ConfigureAwait(false);
+            await _dispatcher.InvokeAsync(() =>
+            {
+                UpdateDriverPresentation();
+                if (IsStatusBannerOpen &&
+                    string.Equals(StatusBannerMessage, NoSupportedHeadsetBannerMessage, StringComparison.Ordinal))
+                {
+                    _dismissStatusBannerOnEdit = false;
+                    IsStatusBannerOpen = false;
+                }
+            }).ConfigureAwait(false);
 
             // If driver was already connected (ConnectAsync was a no-op), still refresh telemetry and re-apply active profile.
             if (previousState == HeadsetConnectionState.Connected &&
@@ -1435,21 +1466,26 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
                 if (_activeDriver.ConnectionState == HeadsetConnectionState.Disconnected)
                 {
-                    if (await TryDiscoverPreferredDriverAsync().ConfigureAwait(false))
+                    DriverDiscoveryOutcome discovery = await TryDiscoverPreferredDriverAsync().ConfigureAwait(false);
+                    if (discovery.DriverSwapped)
                     {
                         ApplyActiveDriverAudioTarget(_activeDriver);
                         AttachDriverEvents(_activeDriver);
+                        await _dispatcher.InvokeAsync(UpdateDriverPresentation).ConfigureAwait(false);
                         endpointsChanged |= await RefreshEndpointsAsync().ConfigureAwait(false);
                     }
 
-                    try
+                    if (discovery.FoundSupportedDevice)
                     {
-                        using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
-                        await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
-                    }
-                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or OperationCanceledException)
-                    {
-                        // Ignore when unrelated endpoints change while headset remains unplugged or busy.
+                        try
+                        {
+                            using var connectCts = new CancellationTokenSource(DriverConnectTimeout);
+                            await _activeDriver.ConnectAsync(connectCts.Token).ConfigureAwait(false);
+                        }
+                        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or PlatformNotSupportedException or OperationCanceledException)
+                        {
+                            // Ignore when unrelated endpoints change while headset remains unplugged or busy.
+                        }
                     }
                 }
 
@@ -1718,24 +1754,44 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
          current.VendorId == candidate.VendorId &&
          current.ProductId == candidate.ProductId);
 
-    private async Task<bool> TryDiscoverPreferredDriverAsync()
+    private static bool IsNeutralDisconnectedDriver(IHeadsetDriver driver) =>
+        ReferenceEquals(driver, NeutralDisconnectedHeadsetDriver.Instance) ||
+        (driver.Capabilities == HeadsetCapabilities.None &&
+         driver.ConnectionState == HeadsetConnectionState.Disconnected &&
+         !driver.IsConnected &&
+         driver.VendorId is null &&
+         driver.ProductId is null &&
+         string.Equals(driver.DisplayName, "No Headset", StringComparison.Ordinal));
+
+    private async Task<DriverDiscoveryOutcome> TryDiscoverPreferredDriverAsync()
     {
         if (_driverDiscovery is null)
         {
-            return false;
+            return new DriverDiscoveryOutcome(DriverSwapped: false, FoundSupportedDevice: true);
         }
 
         IHeadsetDriver? discovered = _driverDiscovery.DiscoverPreferredDriver();
         IHeadsetDriver? previous = null;
         bool previousOwned = false;
         bool disposeUnusedDiscovered = false;
+        bool foundSupportedDevice = discovered is not null;
 
         lock (_driverStateGate)
         {
-            if (discovered is null || IsSameDriver(_activeDriver, discovered))
+            if (discovered is null)
+            {
+                if (!IsNeutralDisconnectedDriver(_activeDriver))
+                {
+                    previous = _activeDriver;
+                    previousOwned = _ownsActiveDriver;
+                    _activeDriver = NeutralDisconnectedHeadsetDriver.Instance;
+                    _ownsActiveDriver = false;
+                    _lastObservedConnectionState = HeadsetConnectionState.Disconnected;
+                }
+            }
+            else if (IsSameDriver(_activeDriver, discovered))
             {
                 disposeUnusedDiscovered =
-                    discovered is not null &&
                     !ReferenceEquals(discovered, _activeDriver) &&
                     !ReferenceEquals(discovered, _injectedDriver);
             }
@@ -1763,7 +1819,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 }
             }
 
-            return false;
+            return new DriverDiscoveryOutcome(DriverSwapped: false, FoundSupportedDevice: foundSupportedDevice);
         }
 
         DetachDriverEvents(previous);
@@ -1790,7 +1846,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             }
         }
 
-        return true;
+        return new DriverDiscoveryOutcome(DriverSwapped: true, FoundSupportedDevice: foundSupportedDevice);
     }
 
     private async Task ApplyCurrentDspSnapshotOnEndpointChangeAsync()
@@ -2195,6 +2251,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         AudioEq.Dispose();
         Microphone.Dispose();
         DeviceDiagnostics.Dispose();
+    }
+
+    private readonly record struct DriverDiscoveryOutcome(bool DriverSwapped, bool FoundSupportedDevice);
+
+    private sealed class NeutralDisconnectedHeadsetDriver : IHeadsetDriver
+    {
+        public static NeutralDisconnectedHeadsetDriver Instance { get; } = new();
+
+        public string DisplayName => "No Headset";
+        public HeadsetCapabilities Capabilities => HeadsetCapabilities.None;
+        public HeadsetAudioTarget AudioTarget => HeadsetAudioTarget.Cloud3Wired;
+        public HeadsetConnectionState ConnectionState => HeadsetConnectionState.Disconnected;
+        public bool IsConnected => false;
+
+        public event EventHandler<bool>? ConnectionChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public Task ConnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public Task DisconnectAsync(CancellationToken cancellationToken = default) => Task.CompletedTask;
+        public ValueTask DisposeAsync() => ValueTask.CompletedTask;
     }
 
     private sealed class NoOpPlatformShellService : IPlatformShellService

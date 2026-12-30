@@ -3,8 +3,6 @@ using Microsoft.Extensions.DependencyInjection;
 using Ungenuity.App.Avalonia.Services.Fallback;
 using Ungenuity.Core.Interfaces;
 using Ungenuity.Hardware.Hid.Diagnostics;
-using Ungenuity.Hardware.Hid.Drivers;
-using Ungenuity.Hardware.Hid.Protocols;
 using Ungenuity.Hardware.Hid.Registry;
 using Ungenuity.Presentation.Services;
 using Ungenuity.Presentation.ViewModels;
@@ -136,7 +134,10 @@ public static class AvaloniaCompositionRoot
             fileDialogService: sp.GetRequiredService<IFileDialogService>(),
             hidTraceLogger: sp.GetRequiredService<IHidTraceLogger>(),
             appSettingsStore: sp.GetRequiredService<IAppSettingsStore>(),
-            backendTools: sp.GetRequiredService<IAudioBackendToolsService>()));
+            backendTools: sp.GetRequiredService<IAudioBackendToolsService>())
+        {
+            IsUiScaleSupported = effectiveIsLinux,
+        });
         services.AddSingleton(sp => new MainViewModel(
             sp.GetRequiredService<IHeadsetDriver>(),
             sp.GetRequiredService<IProfileStore>(),
@@ -171,22 +172,8 @@ public static class AvaloniaCompositionRoot
 #if WINDOWS
     private static void RegisterWindowsLiveServices(IServiceCollection services)
     {
-        services.AddSingleton(sp => new Cloud3WiredDriver(sp.GetRequiredService<IHidTraceLogger>()));
-        services.AddSingleton(sp =>
-        {
-            var registry = HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>());
-            registry.Register(
-                Cloud3WiredPacketBuilder.VendorId,
-                Cloud3WiredPacketBuilder.ProductId,
-                Cloud3WiredDriver.DefaultDisplayName,
-                Cloud3WiredDriver.SupportedCapabilities,
-                () => sp.GetRequiredService<Cloud3WiredDriver>(),
-                priority: 0);
-            return registry;
-        });
-        services.AddSingleton<IHeadsetDriver>(sp =>
-            sp.GetRequiredService<HeadsetDriverRegistry>()
-                .CreateDriver(Cloud3WiredPacketBuilder.VendorId, Cloud3WiredPacketBuilder.ProductId));
+        services.AddSingleton(sp => HeadsetDriverRegistry.CreateDefault(sp.GetRequiredService<IHidTraceLogger>()));
+        services.AddSingleton<IHeadsetDriver, DisconnectedHeadsetDriver>();
         services.AddSingleton<IHeadsetDriverDiscovery>(sp =>
             new SafeHeadsetDriverDiscovery(sp.GetRequiredService<HeadsetDriverRegistry>()));
 

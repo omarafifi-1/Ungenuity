@@ -348,6 +348,14 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
         File.WriteAllBytes(configuratorPath, [0x01]);
         Assert.Equal(configuratorPath, service.ResolveExternalConfiguratorPath(apoDir));
 
+        string deviceSelectorPath = Path.Combine(apoDir, "DeviceSelector.exe");
+        File.WriteAllBytes(deviceSelectorPath, [0x01]);
+        Assert.Equal(deviceSelectorPath, service.ResolveExternalConfiguratorPath(apoDir));
+
+        // Fresh Equalizer APO 1.4+ install with DeviceSelector.exe + Editor.exe (no Configurator.exe)
+        File.Delete(configuratorPath);
+        Assert.Equal(deviceSelectorPath, service.ResolveExternalConfiguratorPath(apoDir));
+
         Assert.Equal(bundledSvvDir, service.GetSuggestedSpatialToolSearchDirectory(null));
         Assert.Equal(sourceDir, service.GetSuggestedSpatialToolSearchDirectory(Path.Combine(sourceDir, "SoundVolumeView.exe")));
 

@@ -37,6 +37,7 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     private readonly Lock _debounceGate = new();
     private readonly List<AudioDiagnosticWarning> _rawDiagnosticWarnings = [];
 
+    private readonly string _initialUiScale;
     private IHeadsetDriver? _activeDriver;
     private SidetoneGainRange _sidetoneGainRange = SidetoneGainRange.Cloud3WiredDefault;
     private IReadOnlyList<int> _supportedAutoPowerOffMinutes = IAutoPowerOffControl.DefaultSupportedMinutes;
@@ -83,7 +84,10 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         try
         {
             LaunchOnStartup = _platformShellService.IsLaunchOnStartupEnabled();
-            StartMinimizedToTray = _appSettingsStore?.Load().StartMinimizedToTray ?? true;
+            AppSettings loadedSettings = _appSettingsStore?.Load() ?? AppSettings.Default;
+            StartMinimizedToTray = loadedSettings.StartMinimizedToTray;
+            SelectedUiScaleOption = UiScaleSetting.ResolveOption(loadedSettings.UiScale);
+            _initialUiScale = SelectedUiScaleOption.Value;
         }
         finally
         {
@@ -104,6 +108,13 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public bool HasExplicitHardwareEqSelection { get; private set; }
 
     public bool SupportsLaunchOnStartup => _platformShellService.SupportsLaunchOnStartup;
+
+    public bool IsUiScaleSupported { get; init; } = OperatingSystem.IsLinux();
+
+    public IReadOnlyList<UiScaleOption> UiScaleOptions => UiScaleSetting.Options;
+
+    public bool ShowUiScaleRestartNotice =>
+        !string.Equals(SelectedUiScaleOption.Value, _initialUiScale, StringComparison.Ordinal);
 
     public string HidTraceLogPathDisplay => _hidTraceLogger?.LogFilePath ?? Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
@@ -181,6 +192,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     [ObservableProperty]
     public partial bool StartMinimizedToTray { get; set; } = true;
+
+    [ObservableProperty]
+    public partial UiScaleOption SelectedUiScaleOption { get; set; } = UiScaleSetting.Options[0];
 
     [ObservableProperty]
     public partial bool IsDspCurrentlyRequired { get; set; }
@@ -452,7 +466,11 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
 
     public bool HasWirelessPowerFeatures => SupportsBatteryStatus || SupportsAutoPowerOff || SupportsVoicePrompts;
 
-    public bool ShowWiredHardwareInfoCard => !HasWirelessPowerFeatures;
+    public bool ShowWirelessPowerCard => !IsDisconnected && HasWirelessPowerFeatures;
+
+    public bool ShowWiredHardwareInfoCard => !IsDisconnected && !HasWirelessPowerFeatures;
+
+    public bool ShowDisconnectedHardwareCard => IsDisconnected;
 
     public IReadOnlyList<string> SupportedCapabilitiesList
     {
@@ -535,19 +553,21 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
     public string SidetoneMonitoringSectionLabel =>
         SupportsSidetoneLevel ? "MONITORING GAIN" : "SIDETONE STATE";
 
-    public string SidetoneHardwareModeSummary => !SupportsAnySidetone
-        ? SupportsHardwareSidetoneStatus
-            ? "Read-Only (Headset Button)"
-            : "Not Supported"
-        : !SupportsSidetoneLevel
-            ? "Toggle Only (On / Off)"
-            : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
-                ? string.Create(CultureInfo.InvariantCulture, $"Discrete 0–{stepMax} Steps")
-                : SidetoneSliderIsBipolar
-                    ? string.Create(
-                        CultureInfo.InvariantCulture,
-                        $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
-                    : "Hardware Perceptual Curve";
+    public string SidetoneHardwareModeSummary => IsDisconnected
+        ? "Not Connected"
+        : !SupportsAnySidetone
+            ? SupportsHardwareSidetoneStatus
+                ? "Read-Only (Headset Button)"
+                : "Not Supported"
+            : !SupportsSidetoneLevel
+                ? "Toggle Only (On / Off)"
+                : _sidetoneGainRange.DiscreteStepMax is int stepMax and > 0
+                    ? string.Create(CultureInfo.InvariantCulture, $"Discrete 0–{stepMax} Steps")
+                    : SidetoneSliderIsBipolar
+                        ? string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Hardware {_sidetoneGainRange.MinDb:+0;-0;0} to {_sidetoneGainRange.MaxDb:+0;-0;0} dB")
+                        : "Hardware Perceptual Curve";
 
     public bool IsSidetoneInteractive => IsConnected && (SupportsAnySidetone
         ? (!SupportsSidetoneToggle || SidetoneEnabled)
@@ -724,21 +744,23 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         }
     }
 
-    public string SidetoneLevelDescription => !SupportsAnySidetone
-        ? SupportsHardwareSidetoneStatus
-            ? "Sidetone status is read-only over USB HID. Hold the earcup Mic button (3 s) to toggle."
-            : "Hardware sidetone is not supported on this headset."
-        : SupportsSidetoneToggle && !SupportsSidetoneLevel
-            ? "Hardware sidetone on this headset is toggle-only (no hardware gain level control)."
-            : _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
-                ? string.Create(
-                    CultureInfo.InvariantCulture,
-                    $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
-                : _sidetoneGainRange.UsePerceptualCurve
-                    ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
-                    : string.Create(
+    public string SidetoneLevelDescription => IsDisconnected
+        ? "Connect a supported HyperX headset to inspect and adjust hardware sidetone."
+        : !SupportsAnySidetone
+            ? SupportsHardwareSidetoneStatus
+                ? "Sidetone status is read-only over USB HID. Hold the earcup Mic button (3 s) to toggle."
+                : "Hardware sidetone is not supported on this headset."
+            : SupportsSidetoneToggle && !SupportsSidetoneLevel
+                ? "Hardware sidetone on this headset is toggle-only (no hardware gain level control)."
+                : _sidetoneGainRange.DiscreteStepMax is int maxStep and > 0
+                    ? string.Create(
                         CultureInfo.InvariantCulture,
-                        $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
+                        $"Direct hardware gain adjustment ({maxStep + 1} discrete levels: 0 to {maxStep}).")
+                    : _sidetoneGainRange.UsePerceptualCurve
+                        ? "Perceptual curve adjusts low-to-mid travel for natural voice monitoring."
+                        : string.Create(
+                            CultureInfo.InvariantCulture,
+                            $"Direct hardware gain adjustment ({_sidetoneGainRange.MinDb:+0;-0;0} dB to {_sidetoneGainRange.MaxDb:+0;-0;0} dB).");
 
     public void UpdateDriverState(IHeadsetDriver? driver)
     {
@@ -1280,7 +1302,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(IsBoomMicDetached));
         OnPropertyChanged(nameof(IsExperimentalDriver));
         OnPropertyChanged(nameof(HasWirelessPowerFeatures));
+        OnPropertyChanged(nameof(ShowWirelessPowerCard));
         OnPropertyChanged(nameof(ShowWiredHardwareInfoCard));
+        OnPropertyChanged(nameof(ShowDisconnectedHardwareCard));
         OnPropertyChanged(nameof(SupportedCapabilitiesList));
         OnPropertyChanged(nameof(CapabilitiesSummary));
         OnPropertyChanged(nameof(SidetoneMonitoringSectionLabel));
@@ -1491,6 +1515,25 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
                 $"Failed to update startup arguments: {ex.Message}",
                 true);
         }
+    }
+
+    partial void OnSelectedUiScaleOptionChanged(UiScaleOption value)
+    {
+        if (value is null)
+        {
+            SelectedUiScaleOption = UiScaleSetting.ResolveOption(_initialUiScale);
+            return;
+        }
+
+        OnPropertyChanged(nameof(ShowUiScaleRestartNotice));
+
+        if (_suppressStartupWrites || _appSettingsStore is null)
+        {
+            return;
+        }
+
+        AppSettings current = _appSettingsStore.Load();
+        _appSettingsStore.Save(current with { UiScale = value.Value });
     }
 
     private void ScheduleDebouncedSidetoneApply()
@@ -1772,6 +1815,9 @@ public sealed partial class DeviceDiagnosticsViewModel : ObservableObject, IDisp
         OnPropertyChanged(nameof(IsDisconnected));
         OnPropertyChanged(nameof(ShowDisconnectedNotice));
         OnPropertyChanged(nameof(ShowStandbyNotice));
+        OnPropertyChanged(nameof(ShowWirelessPowerCard));
+        OnPropertyChanged(nameof(ShowWiredHardwareInfoCard));
+        OnPropertyChanged(nameof(ShowDisconnectedHardwareCard));
         OnPropertyChanged(nameof(ShowHeaderBatteryOrStandbyPill));
         OnPropertyChanged(nameof(ShowHeaderChargingIcon));
         OnPropertyChanged(nameof(ShowHeaderBatteryIcon));
