@@ -808,6 +808,87 @@ public sealed class PipeWireEndpointServiceTests
         Assert.NotNull(await t2);
         Assert.Equal(3, (await t3).Count);
         Assert.Equal(1, Volatile.Read(ref pwDumpCount));
+
+        // Tight sequential queries must never reuse an already-completed single-flight snapshot.
+        int iteration = 0;
+        runner.AsyncCommandHandler = (exe, _) =>
+        {
+            if (exe.EndsWith("pw-dump", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref pwDumpCount);
+                string nodeName = $"alsa_output.usb-fresh-{iteration}-00.analog-stereo";
+                string json = $$"""
+                    [
+                      {
+                        "id": 40,
+                        "type": "PipeWire:Interface:Device",
+                        "info": {
+                          "props": {
+                            "device.description": "HyperX Cloud III",
+                            "device.vendor.id": "0x03f0",
+                            "device.product.id": "0x089d"
+                          }
+                        }
+                      },
+                      {
+                        "id": 51,
+                        "type": "PipeWire:Interface:Node",
+                        "info": {
+                          "props": {
+                            "media.class": "Audio/Sink",
+                            "node.name": "{{nodeName}}",
+                            "node.description": "Headset Output",
+                            "device.id": 40
+                          }
+                        }
+                      }
+                    ]
+                    """;
+                return Task.FromResult(new LinuxProcessResult(0, json, string.Empty));
+            }
+
+            return Task.FromResult(new LinuxProcessResult(0, string.Empty, string.Empty));
+        };
+
+        for (int i = 0; i < 50; i++)
+        {
+            iteration = i;
+            AudioEndpointInfo? endpoint = await service.FindHeadsetPlaybackEndpointAsync();
+            Assert.NotNull(endpoint);
+            Assert.Equal($"alsa_output.usb-fresh-{i}-00.analog-stereo", endpoint.Id);
+            Assert.Equal(1 + (i + 1), Volatile.Read(ref pwDumpCount));
+        }
+
+        // Immediate retry after a failed pw-dump must execute a fresh query instead of replaying the failure.
+        int countBeforeFailure = Volatile.Read(ref pwDumpCount);
+        runner.AsyncCommandHandler = (exe, _) =>
+        {
+            if (exe.EndsWith("pw-dump", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref pwDumpCount);
+                return Task.FromResult(new LinuxProcessResult(1, string.Empty, "transient pw-dump error"));
+            }
+
+            return Task.FromResult(new LinuxProcessResult(0, string.Empty, string.Empty));
+        };
+
+        await Assert.ThrowsAsync<AudioBackendException>(() => service.FindHeadsetPlaybackEndpointAsync());
+
+        runner.AsyncCommandHandler = (exe, _) =>
+        {
+            if (exe.EndsWith("pw-dump", StringComparison.Ordinal))
+            {
+                Interlocked.Increment(ref pwDumpCount);
+                return Task.FromResult(new LinuxProcessResult(0, SamplePwDumpJson, string.Empty));
+            }
+
+            return Task.FromResult(new LinuxProcessResult(0, string.Empty, string.Empty));
+        };
+
+        AudioEndpointInfo? recovered = await service.FindHeadsetPlaybackEndpointAsync();
+        Assert.NotNull(recovered);
+        Assert.Equal("alsa_output.usb-HP_HyperX_Cloud_III-00.analog-stereo", recovered.Id);
+        Assert.Equal(countBeforeFailure + 2, Volatile.Read(ref pwDumpCount));
     }
 
     [Fact]
