@@ -247,24 +247,53 @@ public sealed class PipeWireEndpointService : IAudioEndpointService
         Task<PipeWireGraphSnapshot> shared;
         lock (_graphQueryGate)
         {
-            if (_inFlightGraphQueryTask is not null) shared = _inFlightGraphQueryTask;
-            else { owner = new(TaskCreationOptions.RunContinuationsAsynchronously); shared = _inFlightGraphQueryTask = owner.Task; }
+            if (_inFlightGraphQueryTask is { IsCompleted: false } inFlight)
+            {
+                shared = inFlight;
+            }
+            else
+            {
+                owner = new(TaskCreationOptions.RunContinuationsAsynchronously);
+                shared = _inFlightGraphQueryTask = owner.Task;
+            }
         }
 
         if (owner is not null)
         {
             _ = Task.Run(async () =>
             {
+                PipeWireGraphSnapshot? snapshot = null;
+                Exception? failure = null;
                 try
                 {
                     LinuxProcessResult result = await RunProcessAsync(PwDumpExecutable, [], "running pw-dump", _disposeCts.Token).ConfigureAwait(false);
-                    PipeWireGraphSnapshot snapshot = PipeWireDumpParser.Parse(result.StandardOutput);
+                    snapshot = PipeWireDumpParser.Parse(result.StandardOutput);
                     UpdateNodeCache(snapshot);
                     EnsureMonitorStarted();
-                    owner.TrySetResult(snapshot);
                 }
-                catch (Exception ex) { owner.TrySetException(ex); }
-                finally { lock (_graphQueryGate) if (ReferenceEquals(_inFlightGraphQueryTask, owner.Task)) _inFlightGraphQueryTask = null; }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+                finally
+                {
+                    lock (_graphQueryGate)
+                    {
+                        if (ReferenceEquals(_inFlightGraphQueryTask, owner.Task))
+                        {
+                            _inFlightGraphQueryTask = null;
+                        }
+                    }
+                }
+
+                if (failure is not null)
+                {
+                    owner.TrySetException(failure);
+                }
+                else
+                {
+                    owner.TrySetResult(snapshot!);
+                }
             });
         }
         return await shared.WaitAsync(ct).ConfigureAwait(false);
