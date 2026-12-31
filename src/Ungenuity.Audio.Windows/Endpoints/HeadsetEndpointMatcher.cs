@@ -6,7 +6,28 @@ public static class HeadsetEndpointMatcher
 {
     public const string DefaultHeadsetNameToken = "HyperX Cloud III";
     public const string PlaybackConnectorToken = "Headphones";
+    public const string SpeakersConnectorToken = "Speakers";
     public const string CaptureConnectorToken = "Microphone";
+
+    public static string ResolvePlaybackConnectorToken(HeadsetAudioTarget audioTarget)
+    {
+        ArgumentNullException.ThrowIfNull(audioTarget);
+
+        string scope = audioTarget.PlaybackApoDeviceScope?.Trim() ?? string.Empty;
+        string token = audioTarget.EndpointNameToken?.Trim() ?? string.Empty;
+        if (scope.Length > token.Length &&
+            token.Length > 0 &&
+            scope.EndsWith(token, StringComparison.OrdinalIgnoreCase))
+        {
+            string prefix = scope[..^token.Length].Trim();
+            if (!string.IsNullOrWhiteSpace(prefix))
+            {
+                return prefix;
+            }
+        }
+
+        return PlaybackConnectorToken;
+    }
 
     public static AudioEndpointInfo? FindBestMatch(
         IEnumerable<AudioEndpointInfo> endpoints,

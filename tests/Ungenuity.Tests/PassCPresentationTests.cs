@@ -137,7 +137,7 @@ public sealed class PassCPresentationTests
     {
         string tempDir = Path.Combine(Path.GetTempPath(), $"ungenuity-apo-test-{Guid.NewGuid():N}");
         Directory.CreateDirectory(tempDir);
-        string configurator = Path.Combine(tempDir, "Configurator.exe");
+        string configurator = Path.Combine(tempDir, "DeviceSelector.exe");
         File.WriteAllText(configurator, string.Empty);
 
         try
@@ -145,6 +145,7 @@ public sealed class PassCPresentationTests
             var shell = new RecordingShell();
             var dsp = new StubDspWriter();
             var applier = new ProfileApplierService(dsp, new StubSpatialService());
+            (string Title, string Message, bool IsError)? reportedStatus = null;
             var diag = new DeviceDiagnosticsViewModel(
                 new StubPrereqs(apoInstalled: true, hasIncludes: true, apoPath: tempDir),
                 dsp,
@@ -152,13 +153,17 @@ public sealed class PassCPresentationTests
                 applier,
                 new SyncDispatcher(),
                 TimeSpan.Zero,
-                backendTools: new FakeBackendTools(configurator));
+                backendTools: new FakeBackendTools(configurator))
+            {
+                StatusReporter = (title, message, isError) => reportedStatus = (title, message, isError),
+            };
 
             diag.RefreshDiagnostics();
             Assert.True(diag.CanOpenExternalConfigurator);
 
             diag.OpenExternalConfiguratorCommand.Execute(null);
             Assert.Equal(configurator, shell.LastLaunchedFile);
+            Assert.Equal(("Equalizer APO Launched", "Opened DeviceSelector.exe.", false), reportedStatus);
         }
         finally
         {

@@ -348,6 +348,14 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
         File.WriteAllBytes(configuratorPath, [0x01]);
         Assert.Equal(configuratorPath, service.ResolveExternalConfiguratorPath(apoDir));
 
+        string deviceSelectorPath = Path.Combine(apoDir, "DeviceSelector.exe");
+        File.WriteAllBytes(deviceSelectorPath, [0x01]);
+        Assert.Equal(deviceSelectorPath, service.ResolveExternalConfiguratorPath(apoDir));
+
+        // Fresh Equalizer APO 1.4+ install with DeviceSelector.exe + Editor.exe (no Configurator.exe)
+        File.Delete(configuratorPath);
+        Assert.Equal(deviceSelectorPath, service.ResolveExternalConfiguratorPath(apoDir));
+
         Assert.Equal(bundledSvvDir, service.GetSuggestedSpatialToolSearchDirectory(null));
         Assert.Equal(sourceDir, service.GetSuggestedSpatialToolSearchDirectory(Path.Combine(sourceDir, "SoundVolumeView.exe")));
 
@@ -563,5 +571,37 @@ public sealed class EqualizerApoConfigWriterTests : IDisposable
             "GraphicEQ: 32 1.3; 64 -2.7; 125 0.1; 250 -0.1; 500 0; 1000 0.4; 2000 -1.8; 4000 0.9; 8000 -0.3; 16000 0.2",
             actual,
             StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SetAudioTarget_Cloud2WirelessHp_UsesSpeakersFallbackAndResolvedEndpointGuid()
+    {
+        var writer = new EqualizerApoConfigWriter(_tempRoot);
+        writer.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessHp);
+
+        Assert.Equal("Speakers HyperX Cloud II Wireless", writer.PlaybackDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud II Wireless", writer.CaptureDeviceScope);
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("HpFallback"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+        Assert.StartsWith("Device: Speakers HyperX Cloud II Wireless\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: Microphone HyperX Cloud II Wireless\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
+
+        writer.SetResolvedEndpoints(
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{20202020-2020-2020-2020-202020202020}",
+                "Speakers (HyperX Cloud II Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.1.00000000}.{30303030-3030-3030-3030-303030303030}",
+                "Microphone (HyperX Cloud II Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"));
+
+        await writer.ApplyPlaybackAsync(EqProfile.CreateFlat("HpGuid"), SpatialMode.Off);
+        await writer.ApplyMicDspAsync(MicDspSettings.Default);
+        Assert.StartsWith("Device: {20202020-2020-2020-2020-202020202020}\r\n", await File.ReadAllTextAsync(writer.PlaybackConfigPath), StringComparison.Ordinal);
+        Assert.StartsWith("Device: {30303030-3030-3030-3030-303030303030}\r\n", await File.ReadAllTextAsync(writer.MicConfigPath), StringComparison.Ordinal);
     }
 }

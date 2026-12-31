@@ -184,4 +184,25 @@ public sealed class WindowChromeStateTests
         Assert.False(maximized.ShowRoundedOutlineOverlay);
         Assert.False(maximized.ShowLinuxResizeGrips);
     }
+
+    [Theory]
+    [InlineData(1536, 816, 1180, 740)] // 1080p @ 125%
+    [InlineData(1280, 672, 1180, 648)] // 1080p @ 150%
+    [InlineData(2048, 1104, 1180, 740)] // 1440p @ 125%
+    [InlineData(1707, 912, 1180, 740)] // 1440p @ 150%
+    [InlineData(1097, 570, 1073, 570)] // 1080p @ 175%
+    public void ClampInitialSizeToWorkingArea_FitsCommonHiDpiResolutions(
+        double workWidth,
+        double workHeight,
+        double expectedWidth,
+        double expectedHeight)
+    {
+        Size actual = WindowChromeState.ClampInitialSizeToWorkingArea(
+            desiredSize: new Size(1180, 740),
+            minSize: new Size(960, 600),
+            workingAreaLogical: new Size(workWidth, workHeight));
+
+        Assert.Equal(expectedWidth, actual.Width, precision: 2);
+        Assert.Equal(expectedHeight, actual.Height, precision: 2);
+    }
 }

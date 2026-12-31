@@ -2,6 +2,17 @@
 
 All notable changes to **Ungenuity** are documented in this file.
 
+## [3.2.0] - 2026-12-30
+
+### Added
+- **HyperX Cloud II Wireless (HP `0x03F0:0x018B`) Support:** Added `Cloud2WirelessHpDriver` and `Cloud2WirelessHpProtocol` (`Usage 0xFF90:0x0303`, 20-byte `0x06 FF BB` reports), `HeadsetAudioTarget.Cloud2WirelessHp`, `HeadsetDriverRegistry` registration, Windows Core Audio and Linux PipeWire endpoint matching, and `packaging/linux/60-ungenuity.rules` udev rule — supporting live battery % and voltage, charging state, Standby/Wake reconnect, binary Sidetone ON/OFF with earcup hold sync, Auto Power-Off (`Off / 10 / 20 / 30 min`), live hardware mic-mute status, and boom-mic attach/detach detection.
+- **Linux HiDPI UI Scaling:** Added `UiScaleSetting` (`AppSettings.UiScale`) and `UiScaleResolver` to resolve and apply `AVALONIA_GLOBAL_SCALE_FACTOR` prior to Avalonia startup, with `Auto` detection and manual scale selection in **Settings & Setup** on Linux.
+
+### Fixed
+- **Equalizer APO 1.4+ `DeviceSelector.exe` Launcher:** Updated `WindowsAudioBackendToolsService` and `AudioPrerequisitesChecker` to detect and prefer Equalizer APO 1.4+'s `DeviceSelector.exe` before falling back to legacy `Configurator.exe` or `Editor.exe`.
+- **Disconnected Headset Neutral Fallback UI:** Replaced the Cloud III Wired startup fallback in `AvaloniaCompositionRoot` with `DisconnectedHeadsetDriver` and updated `DeviceDiagnosticsViewModel`, `MainViewModel`, `DashboardView`, and `HeadsetSidetoneView` to display neutral disconnected hardware states instead of stale Cloud III Wired metadata when no headset is connected.
+- **CI & Release Test Teardown Hang:** Added `-- RunConfiguration.CollectSourceInformation=false` to `dotnet test` / `dotnet vstest` invocations across `.github/workflows/ci.yml`, `.github/workflows/release.yml`, and `scripts/build-release.ps1` to prevent vstest host teardown hangs in CI.
+
 ## [3.1.0] - 2026-12-29
 
 ### Added

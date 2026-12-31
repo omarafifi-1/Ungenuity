@@ -226,6 +226,115 @@ public sealed class PipeWireEndpointServiceTests
     }
 
     [Fact]
+    public async Task FindHeadsetPlaybackEndpointAsync_DistinguishesHpAndKingstonCloud2WirelessByUsbVidPidAndFallsBackToName()
+    {
+        const string bothCloud2Json = """
+            [
+              {
+                "id": 41,
+                "type": "PipeWire:Interface:Device",
+                "info": {
+                  "props": {
+                    "device.description": "HyperX Cloud II Wireless",
+                    "alsa.card_name": "HyperX Cloud II Wireless",
+                    "device.vendor.id": "0x0951",
+                    "device.product.id": "0x1718"
+                  }
+                }
+              },
+              {
+                "id": 42,
+                "type": "PipeWire:Interface:Device",
+                "info": {
+                  "props": {
+                    "device.description": "HyperX Cloud II Wireless",
+                    "alsa.card_name": "HyperX Cloud II Wireless",
+                    "device.vendor.id": "0x03f0",
+                    "device.product.id": "0x018b"
+                  }
+                }
+              },
+              {
+                "id": 61,
+                "type": "PipeWire:Interface:Node",
+                "info": {
+                  "props": {
+                    "media.class": "Audio/Sink",
+                    "node.name": "alsa_output.usb-Kingston_HyperX_Cloud_II_Wireless-00.analog-stereo",
+                    "node.description": "Kingston Cloud II Wireless",
+                    "device.id": 41
+                  }
+                }
+              },
+              {
+                "id": 62,
+                "type": "PipeWire:Interface:Node",
+                "info": {
+                  "props": {
+                    "media.class": "Audio/Sink",
+                    "node.name": "alsa_output.usb-HP_HyperX_Cloud_II_Wireless-00.analog-stereo",
+                    "node.description": "HP Cloud II Wireless",
+                    "device.id": 42
+                  }
+                }
+              },
+              {
+                "id": 63,
+                "type": "PipeWire:Interface:Node",
+                "info": {
+                  "props": {
+                    "media.class": "Audio/Source",
+                    "node.name": "alsa_input.usb-HP_HyperX_Cloud_II_Wireless-00.mono-fallback",
+                    "node.description": "HP Cloud II Wireless Mic",
+                    "device.id": 42
+                  }
+                }
+              }
+            ]
+            """;
+
+        var runner = new FakeLinuxProcessRunner
+        {
+            CommandHandler = (_, _) => new LinuxProcessResult(0, bothCloud2Json, string.Empty),
+        };
+
+        using var service = new PipeWireEndpointService(runner, HeadsetAudioTarget.Cloud2WirelessHp, enableMonitoring: false);
+        AudioEndpointInfo? hpSink = await service.FindHeadsetPlaybackEndpointAsync();
+        AudioEndpointInfo? hpSource = await service.FindHeadsetCaptureEndpointAsync();
+        Assert.NotNull(hpSink);
+        Assert.Equal("alsa_output.usb-HP_HyperX_Cloud_II_Wireless-00.analog-stereo", hpSink.Id);
+        Assert.NotNull(hpSource);
+        Assert.Equal("alsa_input.usb-HP_HyperX_Cloud_II_Wireless-00.mono-fallback", hpSource.Id);
+
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessKingston);
+        AudioEndpointInfo? kingstonSink = await service.FindHeadsetPlaybackEndpointAsync();
+        Assert.NotNull(kingstonSink);
+        Assert.Equal("alsa_output.usb-Kingston_HyperX_Cloud_II_Wireless-00.analog-stereo", kingstonSink.Id);
+
+        const string noUsbHpJson = """
+            [
+              {
+                "id": 71,
+                "type": "PipeWire:Interface:Node",
+                "info": {
+                  "props": {
+                    "media.class": "Audio/Sink",
+                    "node.name": "alsa_output.usb-hp-c2w-00.analog-stereo",
+                    "alsa.card_name": "HyperX Cloud II Wireless"
+                  }
+                }
+              }
+            ]
+            """;
+
+        runner.CommandHandler = (_, _) => new LinuxProcessResult(0, noUsbHpJson, string.Empty);
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessHp);
+        AudioEndpointInfo? fallbackSink = await service.FindHeadsetPlaybackEndpointAsync();
+        Assert.NotNull(fallbackSink);
+        Assert.Equal("alsa_output.usb-hp-c2w-00.analog-stereo", fallbackSink.Id);
+    }
+
+    [Fact]
     public async Task WpctlVolumeAndMute_ParsesAndExecutesCommandsAndWrapsErrorsInAudioBackendException()
     {
         var runner = new FakeLinuxProcessRunner

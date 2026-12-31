@@ -177,6 +177,16 @@ public sealed class CoreModelsTests
         Assert.Equal([0x1718], HeadsetAudioTarget.Cloud2WirelessKingston.ProductIds);
         Assert.True(HeadsetAudioTarget.Cloud2WirelessKingston.MatchesUsbDevice(0x0951, 0x1718));
 
+        Assert.Equal("HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessHp.EndpointNameToken);
+        Assert.Equal("Speakers HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessHp.PlaybackApoDeviceScope);
+        Assert.Equal("Microphone HyperX Cloud II Wireless", HeadsetAudioTarget.Cloud2WirelessHp.CaptureApoDeviceScope);
+        Assert.Equal(@"HyperX Cloud II Wireless\Device\Speakers\Render", HeadsetAudioTarget.Cloud2WirelessHp.SpatialDeviceId);
+        Assert.Equal(0x03F0, HeadsetAudioTarget.Cloud2WirelessHp.VendorId);
+        Assert.Equal([0x018B], HeadsetAudioTarget.Cloud2WirelessHp.ProductIds);
+        Assert.True(HeadsetAudioTarget.Cloud2WirelessHp.MatchesUsbDevice(0x03F0, 0x018B));
+        Assert.False(HeadsetAudioTarget.Cloud2WirelessHp.MatchesUsbDevice(0x0951, 0x1718));
+        Assert.False(HeadsetAudioTarget.Cloud2WirelessHp.MatchesUsbDevice(0x03F0, 0x0696));
+
         // 4-arg backward-compatible construction & value equality for ProductIds
         var legacyTarget = new HeadsetAudioTarget("Tok", "Pb", "Cap", "Sp");
         Assert.Equal(0, legacyTarget.VendorId);

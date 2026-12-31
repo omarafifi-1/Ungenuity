@@ -617,7 +617,13 @@ public sealed class MainViewModelTests
 
         DeviceDiagnosticsViewModel diag = harness.MainViewModel.DeviceDiagnostics;
         Assert.Equal(HeadsetConnectionState.Disconnected, diag.ConnectionState);
-        Assert.Equal(fallbackDriver.DisplayName, diag.DeviceDisplayName);
+        Assert.Equal("No Headset", diag.DeviceDisplayName);
+        Assert.Equal("No Headset Detected", diag.SidebarDeviceDisplayName);
+        Assert.Equal(HeadsetCapabilities.None, diag.Capabilities);
+        Assert.False(diag.ShowWiredHardwareInfoCard);
+        Assert.False(diag.ShowWirelessPowerCard);
+        Assert.True(diag.ShowDisconnectedHardwareCard);
+        Assert.Equal(0, fallbackDriver.ConnectCalls);
         Assert.Equal(HeadsetAudioTarget.Cloud3Wired, harness.EndpointService.LastAudioTarget);
 
         // Simulate hot-plugging a wireless headset after startup.
@@ -1072,6 +1078,7 @@ public sealed class MainViewModelTests
         public event EventHandler<HeadsetConnectionState>? ConnectionStateChanged;
 
         public bool ThrowOnConnect { get; set; }
+        public int ConnectCalls { get; private set; }
         public List<bool> SidetoneEnabledWrites { get; } = [];
         public List<int> SidetoneLevelWrites { get; } = [];
         public List<bool> HardwareEqEnabledWrites { get; } = [];
@@ -1079,6 +1086,7 @@ public sealed class MainViewModelTests
 
         public Task ConnectAsync(CancellationToken cancellationToken = default)
         {
+            ConnectCalls++;
             if (ThrowOnConnect)
             {
                 throw new IOException("Headset not found.");

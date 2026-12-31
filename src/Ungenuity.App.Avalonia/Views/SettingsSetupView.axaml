@@ -1,6 +1,7 @@
 <UserControl xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:controls="using:Ungenuity.App.Avalonia.Controls"
+             xmlns:models="using:Ungenuity.Core.Models"
              xmlns:pvm="using:Ungenuity.Presentation.ViewModels"
              x:Class="Ungenuity.App.Avalonia.Views.SettingsSetupView"
              x:DataType="pvm:MainViewModel">
@@ -88,6 +89,39 @@
                                      Tone="Success"
                                      Content="Active" />
               </Grid>
+            </Border>
+
+            <!-- UI Scale (Linux HiDPI only) -->
+            <Border BorderBrush="{DynamicResource BorderSubtle}"
+                    BorderThickness="0,0,0,1"
+                    Padding="0,12"
+                    IsVisible="{Binding DeviceDiagnostics.IsUiScaleSupported}">
+              <StackPanel Spacing="6">
+                <Grid ColumnDefinitions="*,Auto" ColumnSpacing="14">
+                  <StackPanel Grid.Column="0" Spacing="2" VerticalAlignment="Center">
+                    <TextBlock Classes="label-text" Text="UI Scale" />
+                    <TextBlock Classes="secondary-text"
+                               TextWrapping="Wrap"
+                               Text="Override interface scaling on Linux HiDPI displays. Auto detects desktop fractional scale." />
+                  </StackPanel>
+                  <ComboBox Grid.Column="1"
+                            Classes="compact-select"
+                            MinWidth="104"
+                            VerticalAlignment="Center"
+                            ItemsSource="{Binding DeviceDiagnostics.UiScaleOptions}"
+                            SelectedItem="{Binding DeviceDiagnostics.SelectedUiScaleOption, Mode=TwoWay}">
+                    <ComboBox.ItemTemplate>
+                      <DataTemplate x:DataType="models:UiScaleOption">
+                        <TextBlock Text="{Binding Label}" />
+                      </DataTemplate>
+                    </ComboBox.ItemTemplate>
+                  </ComboBox>
+                </Grid>
+                <TextBlock Classes="muted-text"
+                           TextWrapping="Wrap"
+                           IsVisible="{Binding DeviceDiagnostics.ShowUiScaleRestartNotice}"
+                           Text="Restart Ungenuity to apply the new UI scale." />
+              </StackPanel>
             </Border>
 
             <!-- Updates -->

@@ -114,7 +114,7 @@ jobs:
           dotnet-version: 10.0.x
 
       - name: Run cross-platform unit tests
-        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj -c Release
+        run: dotnet test tests/Ungenuity.Tests/Ungenuity.Tests.csproj -c Release -- RunConfiguration.CollectSourceInformation=false
 
       - name: Publish Ungenuity.App.Avalonia (linux-x64 self-contained)
         shell: bash

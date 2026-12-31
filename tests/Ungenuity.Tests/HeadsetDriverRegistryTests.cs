@@ -197,6 +197,49 @@ public sealed class HeadsetDriverRegistryTests
     }
 
     [Fact]
+    public void CreateDefault_RegistersCloud2WirelessHpStrictlyWithoutSisterPidsOrCollisions()
+    {
+        var traceLogger = new Ungenuity.Hardware.Hid.Diagnostics.FileHidTraceLogger(
+            Path.Combine(Path.GetTempPath(), $"ungenuity-hp2w-trace-{Guid.NewGuid():N}.log"),
+            enabled: false);
+        var registry = HeadsetDriverRegistry.CreateDefault(traceLogger);
+
+        Assert.True(registry.IsSupported(Cloud2WirelessHpProtocol.VendorId, Cloud2WirelessHpProtocol.ProductId));
+        Assert.False(registry.IsSupported(0x03F0, 0x0696)); // Unverified sister PID must NOT be registered
+
+        Assert.True(registry.TryGetDescriptor(0x03F0, 0x018B, out var descriptor));
+        Assert.NotNull(descriptor);
+        Assert.Equal(Cloud2WirelessHpDriver.DefaultDisplayName, descriptor.ModelName);
+        Assert.Equal(41, descriptor.Priority);
+        Assert.Equal(
+            HeadsetCapabilities.SidetoneToggle |
+            HeadsetCapabilities.BatteryStatus |
+            HeadsetCapabilities.AutoPowerOff |
+            HeadsetCapabilities.HardwareMicMuteEvents |
+            HeadsetCapabilities.BoomMicDetection,
+            descriptor.Capabilities);
+
+        var driver = Assert.IsType<Cloud2WirelessHpDriver>(registry.CreateDriver(0x03F0, 0x018B));
+        Assert.Same(traceLogger, driver.TraceLogger);
+        Assert.Equal(HeadsetAudioTarget.Cloud2WirelessHp, driver.AudioTarget);
+
+        // Coexistence check alongside Kingston, Cloud Alpha, and Cloud III families
+        var ordered = registry.FindSupportedDescriptors(
+        [
+            (0x03F0, 0x018B),
+            (0x0951, 0x1718),
+            (0x03F0, 0x098D),
+            (0x03F0, 0x05B7),
+            (0x03F0, 0x06BE),
+            (0x03F0, 0x089D),
+        ]);
+
+        Assert.Equal(
+            [(0x03F0, 0x089D), (0x03F0, 0x06BE), (0x03F0, 0x05B7), (0x03F0, 0x098D), (0x0951, 0x1718), (0x03F0, 0x018B)],
+            ordered.Select(static d => (d.VendorId, d.ProductId)).ToArray());
+    }
+
+    [Fact]
     public async Task CreateDefault_EveryRegisteredDriverAudioTargetMatchesItsExactVidAndPids()
     {
         var registry = HeadsetDriverRegistry.CreateDefault();
@@ -224,6 +267,8 @@ public sealed class HeadsetDriverRegistryTests
         Assert.Equal([0x098D], HeadsetAudioTarget.CloudAlphaWireless.ProductIds);
         Assert.Equal(0x0951, HeadsetAudioTarget.Cloud2WirelessKingston.VendorId);
         Assert.Equal([0x1718], HeadsetAudioTarget.Cloud2WirelessKingston.ProductIds);
+        Assert.Equal(0x03F0, HeadsetAudioTarget.Cloud2WirelessHp.VendorId);
+        Assert.Equal([0x018B], HeadsetAudioTarget.Cloud2WirelessHp.ProductIds);
     }
 
     private sealed class StubDriver : IHeadsetDriver

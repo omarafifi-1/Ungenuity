@@ -267,4 +267,89 @@ public sealed class HeadsetEndpointMatcherTests
         Assert.NotNull(capMatch);
         Assert.Equal("{693d119c-c835-4e43-885a-459825b2fddd}", capMatch.EndpointGuid);
     }
+
+    [Fact]
+    public void ResolvePlaybackConnectorToken_MatchesTargetScopePrefix()
+    {
+        Assert.Equal(
+            HeadsetEndpointMatcher.SpeakersConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud2WirelessHp));
+        Assert.Equal(
+            HeadsetEndpointMatcher.SpeakersConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud2WirelessKingston));
+        Assert.Equal(
+            HeadsetEndpointMatcher.SpeakersConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud3SWireless));
+
+        Assert.Equal(
+            HeadsetEndpointMatcher.PlaybackConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud3Wired));
+        Assert.Equal(
+            HeadsetEndpointMatcher.PlaybackConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud3Wireless));
+        Assert.Equal(
+            HeadsetEndpointMatcher.PlaybackConnectorToken,
+            HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.CloudAlphaWireless));
+    }
+
+    [Fact]
+    public void FindBestMatch_MatchesHpCloud2WirelessSpeakersAndMicrophoneEndpoints()
+    {
+        var playbackEndpoints = new[]
+        {
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{10101010-1010-1010-1010-101010101010}",
+                "Headphones (HyperX Cloud III Wireless)",
+                IsDefault: true,
+                DeviceInterfaceFriendlyName: "HyperX Cloud III Wireless"),
+            new AudioEndpointInfo(
+                "{0.0.0.00000000}.{20202020-2020-2020-2020-202020202020}",
+                "Speakers (HyperX Cloud II Wireless)",
+                IsDefault: false,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+        };
+
+        var captureEndpoints = new[]
+        {
+            new AudioEndpointInfo(
+                "{0.0.1.00000000}.{30303030-3030-3030-3030-303030303030}",
+                "Microphone (HyperX Cloud II Wireless)",
+                IsDefault: false,
+                DeviceInterfaceFriendlyName: "HyperX Cloud II Wireless"),
+        };
+
+        string playbackConnector = HeadsetEndpointMatcher.ResolvePlaybackConnectorToken(HeadsetAudioTarget.Cloud2WirelessHp);
+        Assert.Equal("Speakers", playbackConnector);
+
+        AudioEndpointInfo? playback = HeadsetEndpointMatcher.FindBestMatch(
+            playbackEndpoints,
+            HeadsetAudioTarget.Cloud2WirelessHp.EndpointNameToken,
+            playbackConnector);
+        Assert.NotNull(playback);
+        Assert.Equal("{20202020-2020-2020-2020-202020202020}", playback.EndpointGuid);
+
+        AudioEndpointInfo? capture = HeadsetEndpointMatcher.FindBestMatch(
+            captureEndpoints,
+            HeadsetAudioTarget.Cloud2WirelessHp.EndpointNameToken,
+            HeadsetEndpointMatcher.CaptureConnectorToken);
+        Assert.NotNull(capture);
+        Assert.Equal("{30303030-3030-3030-3030-303030303030}", capture.EndpointGuid);
+
+        // Fallback matching when DeviceInterfaceFriendlyName is absent still prefers Speakers over bare name.
+        var fallbackPlayback = new[]
+        {
+            new AudioEndpointInfo("generic", "Audio (HyperX Cloud II Wireless)", IsDefault: false),
+            new AudioEndpointInfo("speakers", "Speakers (HyperX Cloud II Wireless)", IsDefault: false),
+        };
+        AudioEndpointInfo? fallbackMatch = HeadsetEndpointMatcher.FindBestMatch(
+            fallbackPlayback,
+            HeadsetAudioTarget.Cloud2WirelessHp.EndpointNameToken,
+            playbackConnector);
+        Assert.NotNull(fallbackMatch);
+        Assert.Equal("speakers", fallbackMatch.Id);
+
+        using var service = new WindowsAudioEndpointService();
+        service.SetAudioTarget(HeadsetAudioTarget.Cloud2WirelessHp);
+        Assert.Equal("Speakers", service.PlaybackConnectorToken);
+    }
 }

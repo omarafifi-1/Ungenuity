@@ -4,6 +4,7 @@ using Avalonia.Controls.Chrome;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Media;
+using Avalonia.Platform;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Ungenuity.App.Avalonia.Services;
@@ -14,6 +15,8 @@ namespace Ungenuity.App.Avalonia;
 public sealed partial class MainWindow : Window
 {
     private static readonly SolidColorBrush FallbackDarkWindowBackground = new(Color.FromRgb(0x0A, 0x0D, 0x15));
+
+    private bool _initialWorkingAreaClampApplied;
 
     public MainWindow()
     {
@@ -40,12 +43,58 @@ public sealed partial class MainWindow : Window
     {
         base.OnOpened(e);
 
+        if (!_initialWorkingAreaClampApplied && WindowState == WindowState.Normal)
+        {
+            _initialWorkingAreaClampApplied = true;
+            ClampInitialSizeToCurrentScreen();
+        }
+
         if (OperatingSystem.IsLinux())
         {
             TransparencyBackgroundFallback = ResolveWindowBackgroundFallback();
         }
 
         UpdateWindowChromeLayout();
+    }
+
+    private void ClampInitialSizeToCurrentScreen()
+    {
+        Screen? screen = Screens?.ScreenFromWindow(this) ?? Screens?.Primary;
+        if (screen is null || screen.Scaling <= 0.0 || screen.WorkingArea.Width <= 0 || screen.WorkingArea.Height <= 0)
+        {
+            return;
+        }
+
+        var workingAreaLogical = new Size(
+            screen.WorkingArea.Width / screen.Scaling,
+            screen.WorkingArea.Height / screen.Scaling);
+
+        if (workingAreaLogical.Width < MinWidth)
+        {
+            MinWidth = Math.Floor(workingAreaLogical.Width);
+        }
+
+        if (workingAreaLogical.Height < MinHeight)
+        {
+            MinHeight = Math.Floor(workingAreaLogical.Height);
+        }
+
+        Size clamped = WindowChromeState.ClampInitialSizeToWorkingArea(
+            new Size(Width, Height),
+            new Size(MinWidth, MinHeight),
+            workingAreaLogical);
+
+        if (Math.Abs(clamped.Width - Width) > 0.5 || Math.Abs(clamped.Height - Height) > 0.5)
+        {
+            Width = clamped.Width;
+            Height = clamped.Height;
+
+            int pixelWidth = (int)Math.Round(clamped.Width * screen.Scaling);
+            int pixelHeight = (int)Math.Round(clamped.Height * screen.Scaling);
+            int x = screen.WorkingArea.X + Math.Max(0, (screen.WorkingArea.Width - pixelWidth) / 2);
+            int y = screen.WorkingArea.Y + Math.Max(0, (screen.WorkingArea.Height - pixelHeight) / 2);
+            Position = new PixelPoint(x, y);
+        }
     }
 
     protected override void OnClosing(WindowClosingEventArgs e)
